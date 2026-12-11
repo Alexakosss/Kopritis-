@@ -10,6 +10,7 @@ import {
   TextInputStyle,
   type ButtonInteraction,
   type Client,
+  type Embed,
   type Guild,
   type GuildMember,
   type ModalSubmitInteraction,
@@ -56,6 +57,26 @@ function greekTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString("el-GR", { timeZone: "Europe/Athens" });
 }
 
+function parsePanelEmbed(
+  embed: Embed | undefined,
+): { entries: RosterEntry[]; emojiId?: string; thumbnailUrl?: string } {
+  const description = embed?.description ?? "";
+  const entries: RosterEntry[] = [];
+
+  for (const rawLine of description.split("\n")) {
+    const line = rawLine.trim();
+    if (line.includes("VERIFIED PLAYERS") || line.includes("Approved Players")) continue;
+    const match = /`\d{2}`\s+\*\*(.+?)\*\*/.exec(line) ?? /^(?:<a:\w+:\d+>|🟢)\s*\*\*(.+?)\*\*/.exec(line);
+    if (match) entries.push({ name: match[1].trim(), userId: "", approvedAt: Date.now() });
+  }
+
+  return {
+    entries,
+    emojiId: /<a:roster_ok:(\d+)>/.exec(description)?.[1],
+    thumbnailUrl: embed?.thumbnail?.url ?? undefined,
+  };
+}
+
 export class RosterManager {
   private state?: RosterState;
 
@@ -69,16 +90,36 @@ export class RosterManager {
   }
 
   async postIn(channel: TextChannel, guild: Guild): Promise<void> {
-    const emojiId = await ensureRosterEmoji(guild);
     const previous = this.state;
-    const entries = previous?.entries ?? [];
+    let entries = previous?.entries ?? [];
     const requests = previous?.requests ?? [];
-    const thumbnailUrl = guild.iconURL({ extension: "png", size: 128 }) ?? previous?.thumbnailUrl;
+    let emojiFallback = previous?.emojiId;
+    let thumbnailFallback = previous?.thumbnailUrl;
+    let staleMessageId: string | undefined;
 
-    const message = await channel.send(this.buildPanel());
+    if (!previous) {
+      const recovered = await this.findExistingPanel(channel);
+      if (recovered) {
+        entries = recovered.entries;
+        emojiFallback = recovered.emojiId;
+        thumbnailFallback = recovered.thumbnailUrl;
+        staleMessageId = recovered.messageId;
+      }
+    }
+
+    const emojiId = (await ensureRosterEmoji(guild)) ?? emojiFallback;
+    const thumbnailUrl = guild.iconURL({ extension: "png", size: 128 }) ?? thumbnailFallback;
+
+    const message = await channel.send(this.buildPanel({ entries, emojiId, thumbnailUrl }));
     this.state = { channelId: channel.id, messageId: message.id, emojiId, thumbnailUrl, entries, requests };
     await this.saveState();
 
+    if (staleMessageId && staleMessageId !== message.id) {
+      await channel.messages
+        .fetch(staleMessageId)
+        .then((stale) => stale.delete())
+        .catch(() => undefined);
+    }
     if (previous) {
       await this.deleteMessage(previous).catch(() => undefined);
     }
@@ -109,10 +150,10 @@ export class RosterManager {
     }
   }
 
-  private buildPanel() {
-    const emoji = emojiMarkup(this.state?.emojiId);
+  private buildPanel(options?: { entries?: RosterEntry[]; emojiId?: string; thumbnailUrl?: string }) {
+    const entries = options?.entries ?? this.state?.entries ?? [];
+    const emoji = emojiMarkup(options?.emojiId ?? this.state?.emojiId);
     const max = config.roster.max;
-    const entries = this.state?.entries ?? [];
     const divider = "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
     const listed = entries.map(
       (entry, index) => `${emoji} \`${String(index + 1).padStart(2, "0")}\`  **${entry.name}**`,
@@ -132,7 +173,8 @@ export class RosterManager {
       .setDescription(description)
       .setFooter({ text: `VERIFIED ROSTER • ${entries.length}/${max}` });
 
-    if (this.state?.thumbnailUrl) embed.setThumbnail(this.state.thumbnailUrl);
+    const thumbnailUrl = options?.thumbnailUrl ?? this.state?.thumbnailUrl;
+    if (thumbnailUrl) embed.setThumbnail(thumbnailUrl);
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
@@ -181,6 +223,9 @@ export class RosterManager {
 
   private async promptAdd(interaction: ButtonInteraction): Promise<void> {
     if (!this.state) {
+      await this.adoptPanel(interaction);
+    }
+    if (!this.state) {
       await this.reply(interaction, "The roster isn't set up yet — ask staff to run `/roster`.");
       return;
     }
@@ -212,6 +257,40 @@ export class RosterManager {
       );
 
     await interaction.showModal(modal);
+  }
+
+  /**
+   * Rebuilds state from the panel message itself after a restart/redeploy wiped data/roster.json.
+   */
+  private async adoptPanel(interaction: ButtonInteraction): Promise<void> {
+    const message = interaction.message;
+    const parsed = parsePanelEmbed(message.embeds[0]);
+    const emojiId =
+      parsed.emojiId ?? interaction.guild?.emojis.cache.find((emoji) => emoji.name === "roster_ok")?.id;
+
+    this.state = {
+      channelId: interaction.channelId,
+      messageId: message.id,
+      emojiId,
+      thumbnailUrl: parsed.thumbnailUrl,
+      entries: parsed.entries,
+      requests: [],
+    };
+    await this.saveState();
+  }
+
+  private async findExistingPanel(
+    channel: TextChannel,
+  ): Promise<{ entries: RosterEntry[]; emojiId?: string; thumbnailUrl?: string; messageId: string } | undefined> {
+    const messages = await channel.messages.fetch({ limit: 50 }).catch(() => undefined);
+    if (!messages) return undefined;
+
+    const panel = messages.find(
+      (message) => message.author.id === this.client.user?.id && message.embeds[0]?.title === config.roster.title,
+    );
+    if (!panel) return undefined;
+
+    return { ...parsePanelEmbed(panel.embeds[0]), messageId: panel.id };
   }
 
   private async submit(interaction: ModalSubmitInteraction): Promise<void> {
