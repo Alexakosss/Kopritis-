@@ -3,10 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "tsx src/index.ts",
+    "start:dist": "node dist/index.js",
     "deploy": "tsx src/deploy-commands.ts",
     "preview": "tsx src/preview.ts",
     "preview:demo": "tsx src/preview.ts --demo",
@@ -18,11 +22,11 @@
     "dotenv": "^16.4.5",
     "gifenc": "^1.0.3",
     "minecraft-server-util": "^5.4.4",
-    "rcon-client": "^4.2.5"
+    "rcon-client": "^4.2.5",
+    "tsx": "^4.19.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
-    "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }
 }

@@ -26,8 +26,10 @@ The panel message persists across bot restarts (state is kept in `data/`, which 
    npm install
    npm run deploy
    npm run dev                  # development, auto-reload
-   npm run build && npm start   # production
+   npm start                    # production (runs the TypeScript directly via tsx)
    ```
+
+   Hosted deploys: `npm install` must run at build time and `npm start` at runtime. `npm start` works without a build step and with devDependencies pruned. If you prefer compiled output, run `npm run build` and use `npm run start:dist`.
 
 Then run `/panel` in a channel and leave the bot running.
 
