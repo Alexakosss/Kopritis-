@@ -1,0 +1,141 @@
+import {
+  AttachmentBuilder,
+  DiscordAPIError,
+  RESTJSONErrorCodes,
+  TextChannel,
+  type Client,
+} from "discord.js";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { config } from "../config.js";
+import { renderPanelGif } from "./renderer.js";
+import type { ServerTracker } from "./tracker.js";
+
+const STATE_FILE = path.resolve("data", "panel.json");
+const ATTACHMENT_NAME = "panel.gif";
+
+interface PanelState {
+  channelId: string;
+  messageId: string;
+}
+
+function isUnknownTarget(error: unknown): boolean {
+  return (
+    error instanceof DiscordAPIError &&
+    (error.code === RESTJSONErrorCodes.UnknownMessage || error.code === RESTJSONErrorCodes.UnknownChannel)
+  );
+}
+
+export class PanelManager {
+  private state?: PanelState;
+  private lastRenderAt = 0;
+  private rendering = false;
+  private heartbeat?: NodeJS.Timeout;
+
+  constructor(
+    private readonly client: Client,
+    private readonly tracker: ServerTracker,
+  ) {}
+
+  async init(): Promise<void> {
+    this.state = await this.loadState();
+    this.tracker.onChange(() => this.maybeUpdate());
+    this.tracker.start();
+
+    if (this.state) {
+      void this.tracker.ready().then(() => this.update());
+    }
+
+    this.heartbeat = setInterval(() => this.maybeUpdate(), config.panel.updateIntervalMs);
+  }
+
+  async postIn(channel: TextChannel): Promise<void> {
+    await this.tracker.ready();
+    const gif = await renderPanelGif(this.tracker.getSnapshot());
+    const message = await channel.send({ files: [new AttachmentBuilder(gif, { name: ATTACHMENT_NAME })] });
+
+    const previous = this.state;
+    this.state = { channelId: channel.id, messageId: message.id };
+    this.lastRenderAt = Date.now();
+    await this.saveState();
+
+    if (previous) {
+      await this.deleteMessage(previous).catch(() => undefined);
+    }
+  }
+
+  private maybeUpdate(): void {
+    if (!this.state || this.rendering) return;
+    if (Date.now() - this.lastRenderAt < config.panel.updateIntervalMs) return;
+    void this.update();
+  }
+
+  private async update(): Promise<void> {
+    if (!this.state || this.rendering) return;
+    const snapshot = this.tracker.getSnapshot();
+    if (!snapshot.updatedAt) return;
+
+    this.rendering = true;
+    try {
+      const gif = await renderPanelGif(snapshot);
+      const channel = await this.client.channels.fetch(this.state.channelId);
+      if (!(channel instanceof TextChannel)) {
+        await this.forgetState();
+        return;
+      }
+
+      const message = await channel.messages.fetch(this.state.messageId);
+      await message.edit({ files: [new AttachmentBuilder(gif, { name: ATTACHMENT_NAME })] });
+      this.lastRenderAt = Date.now();
+    } catch (error) {
+      if (isUnknownTarget(error)) {
+        console.warn("Panel message no longer exists; panel stopped.");
+        await this.forgetState();
+      } else {
+        console.error("Panel update failed:", error);
+      }
+    } finally {
+      this.rendering = false;
+    }
+  }
+
+  private async deleteMessage(state: PanelState): Promise<void> {
+    const channel = await this.client.channels.fetch(state.channelId);
+    if (channel instanceof TextChannel) {
+      const message = await channel.messages.fetch(state.messageId);
+      await message.delete();
+    }
+  }
+
+  private async loadState(): Promise<PanelState | undefined> {
+    try {
+      const raw = await fs.readFile(STATE_FILE, "utf8");
+      const parsed = JSON.parse(raw) as Partial<PanelState>;
+      if (parsed.channelId && parsed.messageId) {
+        return { channelId: parsed.channelId, messageId: parsed.messageId };
+      }
+    } catch {
+      // no panel yet
+    }
+    return undefined;
+  }
+
+  private async saveState(): Promise<void> {
+    if (!this.state) return;
+    try {
+      await fs.mkdir(path.dirname(STATE_FILE), { recursive: true });
+      await fs.writeFile(STATE_FILE, JSON.stringify(this.state, null, 2));
+    } catch (error) {
+      console.error("Failed to save panel state:", error);
+    }
+  }
+
+  private async forgetState(): Promise<void> {
+    this.state = undefined;
+    try {
+      await fs.unlink(STATE_FILE);
+    } catch {
+      // already gone
+    }
+  }
+}
