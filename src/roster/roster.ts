@@ -47,6 +47,7 @@ interface RosterState {
   channelId: string;
   messageId: string;
   emojiId?: string;
+  thumbnailUrl?: string;
   entries: RosterEntry[];
   requests: RosterRequest[];
 }
@@ -72,9 +73,10 @@ export class RosterManager {
     const previous = this.state;
     const entries = previous?.entries ?? [];
     const requests = previous?.requests ?? [];
+    const thumbnailUrl = guild.iconURL({ extension: "png", size: 128 }) ?? previous?.thumbnailUrl;
 
     const message = await channel.send(this.buildPanel());
-    this.state = { channelId: channel.id, messageId: message.id, emojiId, entries, requests };
+    this.state = { channelId: channel.id, messageId: message.id, emojiId, thumbnailUrl, entries, requests };
     await this.saveState();
 
     if (previous) {
@@ -111,23 +113,31 @@ export class RosterManager {
     const emoji = emojiMarkup(this.state?.emojiId);
     const max = config.roster.max;
     const entries = this.state?.entries ?? [];
-    const lines = entries.map((entry) => `${emoji} **${entry.name}**`);
+    const divider = "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
+    const listed = entries.map(
+      (entry, index) => `${emoji} \`${String(index + 1).padStart(2, "0")}\`  **${entry.name}**`,
+    );
 
     const description = [
-      `${emoji} **Εγκεκριμένα ονόματα (${entries.length}/${max})**`,
-      "────────────────────────",
-      ...(lines.length > 0 ? lines : ["_Κανένα όνομα ακόμα — πάτα το κουμπί από κάτω!_"]),
+      `${emoji} **VERIFIED PLAYERS**  ･  \`${entries.length}/${max}\``,
+      divider,
+      ...(listed.length > 0 ? listed : ["_No verified players yet._"]),
+      divider,
+      "> Press **Add your username** below to get verified by staff.",
     ].join("\n");
 
     const embed = new EmbedBuilder()
       .setTitle(config.roster.title)
-      .setColor(0x23a55a)
-      .setDescription(description);
+      .setColor(0x000000)
+      .setDescription(description)
+      .setFooter({ text: `VERIFIED ROSTER • ${entries.length}/${max}` });
+
+    if (this.state?.thumbnailUrl) embed.setThumbnail(this.state.thumbnailUrl);
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()
         .setCustomId("roster:add")
-        .setLabel(entries.length >= max ? "Το roster είναι γεμάτο" : "Πρόσθεσε το username σου")
+        .setLabel(entries.length >= max ? "Roster is full" : "Add your username")
         .setEmoji("📝")
         .setStyle(ButtonStyle.Success)
         .setDisabled(entries.length >= max),
@@ -138,25 +148,25 @@ export class RosterManager {
 
   private reviewEmbed(request: RosterRequest): EmbedBuilder {
     const embed = new EmbedBuilder()
-      .setTitle("Νέο αίτημα username")
+      .setTitle("New username request")
       .setColor(0xfee75c)
       .addFields(
-        { name: "Όνομα", value: `**${request.name}**`, inline: true },
-        { name: "Μέλος", value: `<@${request.userId}>`, inline: true },
-        { name: "Ζητήθηκε", value: greekTime(request.createdAt), inline: true },
+        { name: "Username", value: `**${request.name}**`, inline: true },
+        { name: "Member", value: `<@${request.userId}>`, inline: true },
+        { name: "Submitted", value: greekTime(request.createdAt), inline: true },
       )
       .setFooter({ text: `ID ${request.id}` });
 
     if (request.status !== "pending") {
       const approved = request.status === "approved";
       embed
-        .setTitle(approved ? "Αίτημα εγκρίθηκε" : "Αίτημα απορρίφθηκε")
+        .setTitle(approved ? "Request approved" : "Request rejected")
         .setColor(approved ? 0x23a55a : 0xed4245)
         .addFields({
-          name: "Έλεγχος",
-          value: `${approved ? "✅ Εγκρίθηκε" : "❌ Απορρίφθηκε"} από <@${request.reviewerId}>`,
+          name: "Review",
+          value: `${approved ? "✅ Approved" : "❌ Rejected"} by <@${request.reviewerId}>`,
         });
-      if (request.reason) embed.addFields({ name: "Λόγος", value: request.reason });
+      if (request.reason) embed.addFields({ name: "Reason", value: request.reason });
     }
 
     return embed;
@@ -164,32 +174,32 @@ export class RosterManager {
 
   private reviewButtons(requestId: string): ActionRowBuilder<ButtonBuilder> {
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder().setCustomId(`roster:approve:${requestId}`).setLabel("Έγκριση").setEmoji("✅").setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId(`roster:reject:${requestId}`).setLabel("Απόρριψη").setEmoji("❌").setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(`roster:approve:${requestId}`).setLabel("Approve").setEmoji("✅").setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId(`roster:reject:${requestId}`).setLabel("Reject").setEmoji("❌").setStyle(ButtonStyle.Danger),
     );
   }
 
   private async promptAdd(interaction: ButtonInteraction): Promise<void> {
     if (!this.state) {
-      await this.reply(interaction, "Το roster δεν έχει στηθεί ακόμα — ζήτα από το staff να τρέξει `/roster`.");
+      await this.reply(interaction, "The roster isn't set up yet — ask staff to run `/roster`.");
       return;
     }
     if (!config.roster.adminChannelId) {
-      await this.reply(interaction, "Το roster δεν έχει ρυθμιστεί (λείπει `ROSTER_ADMIN_CHANNEL_ID`).");
+      await this.reply(interaction, "The roster isn't configured yet (missing `ROSTER_ADMIN_CHANNEL_ID`).");
       return;
     }
     if ((this.state.entries?.length ?? 0) >= config.roster.max) {
-      await this.reply(interaction, `Το roster είναι γεμάτο (${config.roster.max} ονόματα).`);
+      await this.reply(interaction, `The roster is full (${config.roster.max} names).`);
       return;
     }
 
     const modal = new ModalBuilder()
       .setCustomId("roster:submit")
-      .setTitle("Πρόσθεσε το username σου")
+      .setTitle("Add your username")
       .addComponents(
         new LabelBuilder()
-          .setLabel("Όνομα Minecraft")
-          .setDescription("3–16 χαρακτήρες: γράμματα, αριθμοί, _")
+          .setLabel("Minecraft username")
+          .setDescription("3–16 characters: letters, numbers, _")
           .setTextInputComponent((input) =>
             input
               .setCustomId("username")
@@ -197,7 +207,7 @@ export class RosterManager {
               .setMinLength(3)
               .setMaxLength(16)
               .setRequired(true)
-              .setPlaceholder("π.χ. Steve"),
+              .setPlaceholder("e.g. Steve"),
           ),
       );
 
@@ -208,36 +218,36 @@ export class RosterManager {
     const name = interaction.fields.getTextInputValue("username").trim();
 
     if (!USERNAME_PATTERN.test(name)) {
-      await this.reply(interaction, "Μη έγκυρο όνομα — 3–16 χαρακτήρες (γράμματα, αριθμοί, `_`).");
+      await this.reply(interaction, "Invalid username — 3–16 characters (letters, numbers, `_`).");
       return;
     }
 
     if (!this.state) {
-      await this.reply(interaction, "Το roster δεν έχει στηθεί ακόμα — ζήτα από το staff να τρέξει `/roster`.");
+      await this.reply(interaction, "The roster isn't set up yet — ask staff to run `/roster`.");
       return;
     }
     if (!config.roster.adminChannelId) {
-      await this.reply(interaction, "Το roster δεν έχει ρυθμιστεί (λείπει `ROSTER_ADMIN_CHANNEL_ID`).");
+      await this.reply(interaction, "The roster isn't configured yet (missing `ROSTER_ADMIN_CHANNEL_ID`).");
       return;
     }
 
     const key = name.toLowerCase();
     if (this.state.entries.some((entry) => entry.name.toLowerCase() === key)) {
-      await this.reply(interaction, `Το **${name}** είναι ήδη στη λίστα.`);
+      await this.reply(interaction, `**${name}** is already on the list.`);
       return;
     }
     if (this.state.requests.some((request) => request.status === "pending" && request.name.toLowerCase() === key)) {
-      await this.reply(interaction, `Υπάρχει ήδη αίτημα υπό έλεγχο για το **${name}**.`);
+      await this.reply(interaction, `**${name}** already has a pending request.`);
       return;
     }
     if (this.state.entries.length >= config.roster.max) {
-      await this.reply(interaction, `Το roster είναι γεμάτο (${config.roster.max} ονόματα).`);
+      await this.reply(interaction, `The roster is full (${config.roster.max} names).`);
       return;
     }
 
     const adminChannel = await this.client.channels.fetch(config.roster.adminChannelId).catch(() => null);
     if (!(adminChannel instanceof TextChannel)) {
-      await this.reply(interaction, "Το admin channel του roster δεν βρέθηκε — ειδοποίησε το staff.");
+      await this.reply(interaction, "The roster admin channel wasn't found — let staff know.");
       return;
     }
 
@@ -260,26 +270,26 @@ export class RosterManager {
     this.trimRequests();
     await this.saveState();
 
-    await this.reply(interaction, `Το **${name}** στάλθηκε για έλεγχο — θα ενημερωθείς με DM.`);
+    await this.reply(interaction, `**${name}** was sent for review — you'll get a DM.`);
   }
 
   private async approve(interaction: ButtonInteraction, requestId: string): Promise<void> {
     if (!isStaff(interaction.member as GuildMember | null)) {
-      await this.reply(interaction, "Μόνο staff μπορεί να εγκρίνει αιτήματα.");
+      await this.reply(interaction, "Only staff can approve requests.");
       return;
     }
 
     const request = this.findRequest(requestId);
     if (!request || !this.state) {
-      await this.reply(interaction, "Το αίτημα δεν βρέθηκε.");
+      await this.reply(interaction, "That request wasn't found.");
       return;
     }
     if (request.status !== "pending") {
-      await this.reply(interaction, "Το αίτημα έχει ήδη ελεγχθεί.");
+      await this.reply(interaction, "That request was already reviewed.");
       return;
     }
     if (this.state.entries.length >= config.roster.max) {
-      await this.reply(interaction, `Το roster είναι γεμάτο (${config.roster.max} ονόματα).`);
+      await this.reply(interaction, `The roster is full (${config.roster.max} names).`);
       return;
     }
 
@@ -296,11 +306,11 @@ export class RosterManager {
 
     const delivered = await this.sendDm(
       request.userId,
-      `✅ Το username **${request.name}** εγκρίθηκε! Εμφανίζεται πλέον στο roster.`,
+      `✅ Your username **${request.name}** was approved! It's now on the roster.`,
     );
     if (!delivered) {
       await interaction.followUp({
-        content: "Εγκρίθηκε, αλλά δεν μπόρεσα να στείλω DM (ο χρήστης έχει κλειστά DMs).",
+        content: "Approved, but I couldn't DM the member (their DMs are closed).",
         flags: MessageFlags.Ephemeral,
       });
     }
@@ -308,34 +318,34 @@ export class RosterManager {
 
   private async promptReject(interaction: ButtonInteraction, requestId: string): Promise<void> {
     if (!isStaff(interaction.member as GuildMember | null)) {
-      await this.reply(interaction, "Μόνο staff μπορεί να απορρίψει αιτήματα.");
+      await this.reply(interaction, "Only staff can reject requests.");
       return;
     }
 
     const request = this.findRequest(requestId);
     if (!request) {
-      await this.reply(interaction, "Το αίτημα δεν βρέθηκε.");
+      await this.reply(interaction, "That request wasn't found.");
       return;
     }
     if (request.status !== "pending") {
-      await this.reply(interaction, "Το αίτημα έχει ήδη ελεγχθεί.");
+      await this.reply(interaction, "That request was already reviewed.");
       return;
     }
 
     const modal = new ModalBuilder()
       .setCustomId(`roster:reject-modal:${requestId}`)
-      .setTitle(`Απόρριψη: ${request.name}`)
+      .setTitle(`Reject: ${request.name}`)
       .addComponents(
         new LabelBuilder()
-          .setLabel("Λόγος απόρριψης")
-          .setDescription("Προαιρετικό — στέλνεται με DM στον χρήστη")
+          .setLabel("Rejection reason")
+          .setDescription("Optional — sent to the member via DM")
           .setTextInputComponent((input) =>
             input
               .setCustomId("reason")
               .setStyle(TextInputStyle.Paragraph)
               .setMaxLength(512)
               .setRequired(false)
-              .setPlaceholder("π.χ. το όνομα δεν ανήκει στον παίκτη"),
+              .setPlaceholder("e.g. this username doesn't belong to the player"),
           ),
       );
 
@@ -344,17 +354,17 @@ export class RosterManager {
 
   private async reject(interaction: ModalSubmitInteraction, requestId: string): Promise<void> {
     if (!isStaff(interaction.member as GuildMember | null)) {
-      await this.reply(interaction, "Μόνο staff μπορεί να απορρίψει αιτήματα.");
+      await this.reply(interaction, "Only staff can reject requests.");
       return;
     }
 
     const request = this.findRequest(requestId);
     if (!request) {
-      await this.reply(interaction, "Το αίτημα δεν βρέθηκε.");
+      await this.reply(interaction, "That request wasn't found.");
       return;
     }
     if (request.status !== "pending") {
-      await this.reply(interaction, "Το αίτημα έχει ήδη ελεγχθεί.");
+      await this.reply(interaction, "That request was already reviewed.");
       return;
     }
 
@@ -367,15 +377,15 @@ export class RosterManager {
     await this.updateReviewMessage(request);
 
     const dm = reason
-      ? `❌ Το username **${request.name}** απορρίφθηκε.\n**Λόγος:** ${reason}`
-      : `❌ Το username **${request.name}** απορρίφθηκε.`;
+      ? `❌ Your username **${request.name}** was rejected.\n**Reason:** ${reason}`
+      : `❌ Your username **${request.name}** was rejected.`;
     const delivered = await this.sendDm(request.userId, dm);
 
     await this.reply(
       interaction,
       delivered
-        ? "Το αίτημα απορρίφθηκε και ο χρήστης ενημερώθηκε με DM."
-        : "Το αίτημα απορρίφθηκε, αλλά δεν μπόρεσα να στείλω DM (ο χρήστης έχει κλειστά DMs).",
+        ? "Request rejected and the member was notified via DM."
+        : "Request rejected, but I couldn't DM the member (their DMs are closed).",
     );
   }
 
@@ -449,6 +459,7 @@ export class RosterManager {
           channelId: parsed.channelId,
           messageId: parsed.messageId,
           emojiId: parsed.emojiId,
+          thumbnailUrl: parsed.thumbnailUrl,
           entries: parsed.entries ?? [],
           requests: parsed.requests ?? [],
         };

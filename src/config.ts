@@ -32,7 +32,7 @@ export const config = {
   },
   roster: {
     adminChannelId: process.env.ROSTER_ADMIN_CHANNEL_ID || undefined,
-    title: process.env.ROSTER_TITLE || "Κοπρίτες",
+    title: process.env.ROSTER_TITLE || "SERVER ROSTER",
     max: Number(process.env.ROSTER_MAX ?? 15),
   },
 };
