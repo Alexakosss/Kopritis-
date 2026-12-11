@@ -110,6 +110,17 @@ if (port) {
           return;
         }
 
+        if (req.method === "POST" && req.url === "/mc/join") {
+          if (!bridge.authorized(req.headers["x-bridge-secret"])) {
+            res.writeHead(401, { "Content-Type": "text/plain" }).end("unauthorized");
+            return;
+          }
+          const params = new URLSearchParams(await readBody(req));
+          await bridge.ingestJoin(params.get("name") ?? "", params.get("ip") ?? "");
+          res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
+          return;
+        }
+
         if (req.method === "GET" && req.url === "/mc/outbox") {
           if (!bridge.authorized(req.headers["x-bridge-secret"])) {
             res.writeHead(401, { "Content-Type": "text/plain" }).end("unauthorized");

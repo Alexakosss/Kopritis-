@@ -38,5 +38,6 @@ export const config = {
   bridge: {
     secret: process.env.BRIDGE_SECRET || undefined,
     chatChannelId: process.env.MC_CHAT_CHANNEL_ID || undefined,
+    joinLogChannelId: process.env.MC_JOIN_LOG_CHANNEL_ID || undefined,
   },
 };

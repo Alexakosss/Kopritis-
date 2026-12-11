@@ -8,6 +8,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.net.URI;
@@ -51,8 +52,22 @@ public final class KopritesBridge extends JavaPlugin implements Listener {
             return;
         }
 
-        String body = "name=" + encode(event.getPlayer().getName()) + "&message=" + encode(message);
-        HttpRequest request = HttpRequest.newBuilder(URI.create(botUrl + "/mc/chat"))
+        post("/mc/chat", "name=" + encode(event.getPlayer().getName()) + "&message=" + encode(message));
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        String ip = "unknown";
+        var address = event.getPlayer().getAddress();
+        if (address != null && address.getAddress() != null) {
+            ip = address.getAddress().getHostAddress();
+        }
+
+        post("/mc/join", "name=" + encode(event.getPlayer().getName()) + "&ip=" + encode(ip));
+    }
+
+    private void post(String path, String body) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(botUrl + path))
                 .timeout(Duration.ofSeconds(15))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("x-bridge-secret", secret)
@@ -62,11 +77,11 @@ public final class KopritesBridge extends JavaPlugin implements Listener {
         http.sendAsync(request, HttpResponse.BodyHandlers.discarding())
                 .thenAccept(response -> {
                     if (response.statusCode() != 200) {
-                        warnThrottled("Chat relay returned HTTP " + response.statusCode());
+                        warnThrottled("Bridge POST " + path + " returned HTTP " + response.statusCode());
                     }
                 })
                 .exceptionally(error -> {
-                    warnThrottled("Chat relay failed: " + rootMessage(error));
+                    warnThrottled("Bridge POST " + path + " failed: " + rootMessage(error));
                     return null;
                 });
     }

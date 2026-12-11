@@ -84,6 +84,7 @@ All optional, see `.env.example`:
 | `ROSTER_TITLE`             | `SERVER ROSTER`     | Embed title of the roster panel                                            |
 | `ROSTER_MAX`               | `15`                | Max approved usernames shown in the roster                                 |
 | `MC_CHAT_CHANNEL_ID`       | unset               | Discord channel where in-game chat is mirrored                             |
+| `MC_JOIN_LOG_CHANNEL_ID`   | unset               | Staff-only channel that logs joins with the player IP                     |
 | `BRIDGE_SECRET`            | unset               | Shared secret between the bot and the `KopritesBridge` plugin              |
 
 ## Minecraft chat bridge
@@ -91,12 +92,13 @@ All optional, see `.env.example`:
 Two-way chat between the server and Discord:
 
 - in-game player chat → posted as `**Player:** message` in `MC_CHAT_CHANNEL_ID`;
+- joins → posted as `Player joined from <ip>` in the staff-only `MC_JOIN_LOG_CHANNEL_ID` (keep it private, IPs are personal data);
 - `/mcsay message` (staff) → broadcasts `[Discord] user: message` in-game.
 
 Setup:
 
 1. Upload `bridge-plugin/target/koprites-bridge.jar` to the server's `plugins/` folder (GravelHost panel → Files) and restart the server.
-2. In Render, add `MC_CHAT_CHANNEL_ID` (the mirror channel's ID) and `BRIDGE_SECRET` (any random string, e.g. a 32-char hex).
+2. In Render, add `MC_CHAT_CHANNEL_ID` (the mirror channel's ID), optionally `MC_JOIN_LOG_CHANNEL_ID` (private join-log channel) and `BRIDGE_SECRET` (any random string, e.g. a 32-char hex).
 3. Edit `plugins/KopritesBridge/config.yml` on the server: keep `bot-url: https://kopritis.onrender.com` and set `secret` to the exact same value as `BRIDGE_SECRET`. Restart the server.
 4. Chat in-game shows up in the channel; `/mcsay` reaches the server within ~2 seconds (the plugin polls the bot, which also keeps the free Render service awake).
 
