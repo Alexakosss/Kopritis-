@@ -1,5 +1,4 @@
 import {
-  ChannelType,
   MessageFlags,
   SlashCommandBuilder,
   TextChannel,
@@ -11,13 +10,7 @@ import { isStaff } from "../permissions.js";
 
 export const data = new SlashCommandBuilder()
   .setName("countdown")
-  .setDescription("Post a live countdown to the grand opening")
-  .addChannelOption((option) =>
-    option
-      .setName("channel")
-      .setDescription("Where to post it (default: this channel)")
-      .addChannelTypes(ChannelType.GuildText),
-  )
+  .setDescription("Post a live countdown to the grand opening in this channel")
   .addStringOption((option) =>
     option
       .setName("time")
@@ -34,7 +27,7 @@ export async function execute(interaction: ChatInputCommandInteraction, countdow
     return;
   }
 
-  const channel = interaction.options.getChannel("channel") ?? interaction.channel;
+  const channel = interaction.channel;
   if (!(channel instanceof TextChannel)) {
     await interaction.editReply("This command only works in a regular text channel.");
     return;
