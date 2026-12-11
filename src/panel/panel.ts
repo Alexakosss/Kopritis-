@@ -39,6 +39,11 @@ export class PanelManager {
 
   async init(): Promise<void> {
     this.state = await this.loadState();
+    if (!this.state) {
+      this.state = await this.findExistingPanel();
+      if (this.state) await this.saveState();
+    }
+
     this.tracker.onChange(() => this.maybeUpdate());
     this.tracker.start();
 
@@ -47,6 +52,40 @@ export class PanelManager {
     }
 
     this.heartbeat = setInterval(() => this.maybeUpdate(), config.panel.updateIntervalMs);
+  }
+
+  /**
+   * Re-adopts the panel message after data/panel.json was wiped (Render's disk is ephemeral),
+   * so the panel resumes live updates with the current online players on restart.
+   */
+  private async findExistingPanel(): Promise<PanelState | undefined> {
+    const me = this.client.user;
+    if (!me) return undefined;
+
+    for (const guild of this.client.guilds.cache.values()) {
+      const member = guild.members.me;
+      if (!member) continue;
+
+      for (const channel of guild.channels.cache.values()) {
+        if (!(channel instanceof TextChannel) || !channel.viewable) continue;
+        if (!channel.permissionsFor(member)?.has("ReadMessageHistory")) continue;
+
+        const messages = await channel.messages.fetch({ limit: 20 }).catch(() => undefined);
+        if (!messages) continue;
+
+        const panel = messages.find(
+          (message) =>
+            message.author.id === me.id &&
+            message.attachments.some((attachment) => attachment.name === ATTACHMENT_NAME),
+        );
+        if (panel) {
+          console.log(`Adopted existing panel in #${channel.name} (${panel.id}); refreshing it.`);
+          return { channelId: channel.id, messageId: panel.id };
+        }
+      }
+    }
+
+    return undefined;
   }
 
   async postIn(channel: TextChannel): Promise<void> {
