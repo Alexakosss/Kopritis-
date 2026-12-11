@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import http from "node:http";
 import { config, requireDiscordCredentials } from "./config.js";
+import * as getipCommand from "./commands/getip.js";
 import * as panelCommand from "./commands/panel.js";
 import * as sayCommand from "./commands/say.js";
 import * as statusCommand from "./commands/status.js";
@@ -43,6 +44,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await panelCommand.execute(interaction, panels);
     } else if (interaction.commandName === sayCommand.data.name) {
       await sayCommand.execute(interaction);
+    } else if (interaction.commandName === getipCommand.data.name) {
+      await getipCommand.execute(interaction);
     }
   } catch (error) {
     console.error(`Error handling /${interaction.commandName}:`, error);
