@@ -1,26 +1,55 @@
 package com.koprites.bridge;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.World;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class KopritesBridge extends JavaPlugin implements Listener {
+    private static final String[] STAT_KEYS = {
+        "minecraft:player_kills",
+        "minecraft:damage_dealt",
+        "minecraft:damage_taken",
+        "minecraft:deaths",
+        "minecraft:mob_kills",
+        "minecraft:mine_block",
+    };
+    private static final String[] STAT_IDS = {
+        "player_kills",
+        "damage_dealt",
+        "damage_taken",
+        "deaths",
+        "mob_kills",
+        "mine_block",
+    };
+
     private final AtomicBoolean polling = new AtomicBoolean();
     private HttpClient http;
     private String botUrl;
@@ -42,6 +71,7 @@ public final class KopritesBridge extends JavaPlugin implements Listener {
         http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::poll, 40L, pollSeconds * 20L);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::reportStats, 100L, 20L * 120L);
         getLogger().info("KopritesBridge enabled -> " + botUrl + " (poll every " + pollSeconds + "s)");
     }
 
@@ -126,6 +156,127 @@ public final class KopritesBridge extends JavaPlugin implements Listener {
                     .append(Component.text(text, NamedTextColor.WHITE));
             Bukkit.getServer().broadcast(component);
         }
+    }
+
+    private void reportStats() {
+        try {
+            Path container = Bukkit.getWorldContainer().toPath();
+            Map<String, String> names = loadNames(container.resolve("usercache.json"));
+
+            Map<String, String> bestName = new LinkedHashMap<>();
+            Map<String, Long> bestValue = new LinkedHashMap<>();
+            int scanned = 0;
+            for (World world : Bukkit.getWorlds()) {
+                Path statsDir = world.getWorldFolder().toPath().resolve("stats");
+                scanned += scanStats(statsDir, names, bestName, bestValue);
+            }
+
+            JsonArray categories = new JsonArray();
+            for (int i = 0; i < STAT_IDS.length; i++) {
+                String name = bestName.get(STAT_IDS[i]);
+                if (name == null) {
+                    continue;
+                }
+                JsonObject category = new JsonObject();
+                category.addProperty("key", STAT_IDS[i]);
+                category.addProperty("name", name);
+                category.addProperty("value", bestValue.get(STAT_IDS[i]));
+                categories.add(category);
+            }
+
+            JsonObject payload = new JsonObject();
+            payload.add("categories", categories);
+            postJson("/mc/stats", payload.toString());
+            if (scanned == 0) {
+                getLogger().info("No player stats files found yet; posted empty stats.");
+            }
+        } catch (Exception error) {
+            warnThrottled("Stats report failed: " + rootMessage(error));
+        }
+    }
+
+    private Map<String, String> loadNames(Path cache) throws IOException {
+        Map<String, String> names = new HashMap<>();
+        if (!Files.exists(cache)) {
+            return names;
+        }
+        JsonArray entries = JsonParser.parseString(Files.readString(cache)).getAsJsonArray();
+        for (JsonElement element : entries) {
+            JsonObject entry = element.getAsJsonObject();
+            String uuid = entry.get("uuid").getAsString().replace("-", "");
+            String name = entry.get("name").getAsString();
+            names.put(uuid, name);
+        }
+        return names;
+    }
+
+    private int scanStats(
+            Path statsDir,
+            Map<String, String> names,
+            Map<String, String> bestName,
+            Map<String, Long> bestValue) throws IOException {
+        if (!Files.isDirectory(statsDir)) {
+            return 0;
+        }
+
+        int scanned = 0;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(statsDir, "*.json")) {
+            for (Path file : files) {
+                String uuid = file.getFileName().toString().replace(".json", "").replace("-", "");
+                String name = names.get(uuid);
+                if (name == null) {
+                    continue;
+                }
+                JsonObject stats;
+                try {
+                    JsonElement root = JsonParser.parseString(Files.readString(file));
+                    if (!root.isJsonObject() || !root.getAsJsonObject().has("stats")) {
+                        continue;
+                    }
+                    stats = root.getAsJsonObject().getAsJsonObject("stats");
+                } catch (Exception ignored) {
+                    continue;
+                }
+                scanned++;
+                for (int i = 0; i < STAT_KEYS.length; i++) {
+                    JsonElement value = stats.get(STAT_KEYS[i]);
+                    if (value == null || !value.isJsonPrimitive()) {
+                        continue;
+                    }
+                    long number;
+                    try {
+                        number = value.getAsLong();
+                    } catch (Exception ignored) {
+                        continue;
+                    }
+                    if (number > bestValue.getOrDefault(STAT_IDS[i], 0L)) {
+                        bestValue.put(STAT_IDS[i], number);
+                        bestName.put(STAT_IDS[i], name);
+                    }
+                }
+            }
+        }
+        return scanned;
+    }
+
+    private void postJson(String path, String body) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(botUrl + path))
+                .timeout(Duration.ofSeconds(20))
+                .header("Content-Type", "application/json")
+                .header("x-bridge-secret", secret)
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+
+        http.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+                .thenAccept(response -> {
+                    if (response.statusCode() != 200) {
+                        warnThrottled("Bridge POST " + path + " returned HTTP " + response.statusCode());
+                    }
+                })
+                .exceptionally(error -> {
+                    warnThrottled("Bridge POST " + path + " failed: " + rootMessage(error));
+                    return null;
+                });
     }
 
     private void warnThrottled(String message) {

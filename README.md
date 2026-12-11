@@ -11,7 +11,8 @@ Discord bot for the Minecraft server at `37.72.171.122:50010`.
 - **`/countdown`** — posts a big animated GIF countdown in this channel (optional `time:`, default 21:00 Greece): scenery shots crossfade every 5 seconds, and the clock is drawn right into the GIF. The bot re-renders the image every second so the digits stay in sync, then switches to "WE ARE LIVE" with the IP when it hits zero. **Staff only.** Slide photos live in `assets/slides/`. **Staff only.**
 - **`/roster`** — posts the username roster panel in the current channel (with an animated green check emoji). Any member clicks **Add your username**, fills the modal, and the request lands in the private admin channel where staff can **approve** it (the name appears on the panel) or **reject** it with an optional reason that is DM'd to the member. Staff can also remove a player from the panel with the **Remove player** button. **Staff only to post.**
 - **`/voicehub`** — creates the "join to create" voice channel. When a member joins it, the bot gives them their own temporary voice channel, moves them in, and deletes it automatically once it's empty. **Staff only.**
-- **Minecraft chat bridge** — in-game chat is mirrored into a Discord channel, and staff can use **`/mcsay`** to broadcast a message in-game. Requires the bundled `bridge-plugin` jar (see below).
+- **`/stats`** — posts a self-updating GIF leaderboard in the current channel: most kills, most damage dealt/taken, most deaths, most mob kills and most blocks mined, each with the player's skin head (a colored letter tile is used when the skin can't be fetched). It refreshes every 2 minutes and self-heals after restarts. Stats come from the Paper plugin, which reads the world's `stats/*.json` files. **Staff only.**
+- **Minecraft chat bridge** — in-game chat is mirrored into a Discord channel, staff can use **`/mcsay`** to broadcast a message in-game, and the plugin reports the server stats leaderboard every 2 minutes. Requires the bundled `bridge-plugin` jar (see below).
 
 The panel message persists across bot restarts (state is kept in `data/`, which is gitignored). Online times are measured from when the bot first sees a player online; sessions are persisted so a bot restart doesn't reset them.
 
@@ -103,9 +104,9 @@ Setup:
 1. Upload `bridge-plugin/target/koprites-bridge.jar` to the server's `plugins/` folder (GravelHost panel → Files) and restart the server.
 2. In Render, add `MC_CHAT_CHANNEL_ID` (the mirror channel's ID), optionally `MC_JOIN_LOG_CHANNEL_ID` (private join-log channel) and `BRIDGE_SECRET` (any random string, e.g. a 32-char hex).
 3. Edit `plugins/KopritesBridge/config.yml` on the server: keep `bot-url: https://kopritis.onrender.com` and set `secret` to the exact same value as `BRIDGE_SECRET`. Restart the server.
-4. Chat in-game shows up in the channel; `/mcsay` reaches the server within ~2 seconds (the plugin polls the bot, which also keeps the free Render service awake).
+4. Chat in-game shows up in the channel; `/mcsay` reaches the server within ~2 seconds (the plugin polls the bot, which also keeps the free Render service awake). The plugin also reads `world/stats/*.json` and posts the top-6 categories to the bot every 2 minutes for the `/stats` panel.
 
-The plugin is built with `cd bridge-plugin && mvn package` (JDK 25 + Maven; the jar targets Paper `26.2`). The bot endpoints (`/mc/chat`, `/mc/outbox`) are only served when `PORT` is set, i.e. when deployed on Render, and are protected by `BRIDGE_SECRET`.
+The plugin is built with `cd bridge-plugin && mvn package` (JDK 25 + Maven; the jar targets Paper `26.2`). The bot endpoints (`/mc/chat`, `/mc/join`, `/mc/stats`, `/mc/outbox`) are only served when `PORT` is set, i.e. when deployed on Render, and are protected by `BRIDGE_SECRET`.
 
 ## RCON (recommended)
 

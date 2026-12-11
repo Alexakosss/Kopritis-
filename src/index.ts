@@ -14,6 +14,7 @@ import * as mcsayCommand from "./commands/mcsay.js";
 import * as panelCommand from "./commands/panel.js";
 import * as rosterCommand from "./commands/roster.js";
 import * as sayCommand from "./commands/say.js";
+import * as statsCommand from "./commands/stats.js";
 import * as statusCommand from "./commands/status.js";
 import * as voicehubCommand from "./commands/voicehub.js";
 import { GrandOpeningCountdown } from "./countdown/countdown.js";
@@ -21,6 +22,7 @@ import { PanelManager } from "./panel/panel.js";
 import { ServerTracker } from "./panel/tracker.js";
 import { registerCommands } from "./register.js";
 import { RosterManager } from "./roster/roster.js";
+import { isStatsKey, StatsManager, type StatsCategory } from "./stats/manager.js";
 import { TempVoiceManager } from "./voice/tempvoice.js";
 
 const { token } = requireDiscordCredentials();
@@ -31,6 +33,7 @@ const tracker = new ServerTracker();
 const panels = new PanelManager(client, tracker);
 const roster = new RosterManager(client);
 const countdown = new GrandOpeningCountdown(client);
+const stats = new StatsManager(client);
 const tempVoice = new TempVoiceManager(client);
 const bridge = new ChatBridge(client);
 
@@ -39,6 +42,7 @@ client.once(Events.ClientReady, (readyClient) => {
   void panels.init();
   void roster.init();
   void countdown.init();
+  void stats.init();
   void tempVoice.init();
   if (!bridge.enabled) {
     console.log("Chat bridge disabled: set BRIDGE_SECRET and MC_CHAT_CHANNEL_ID to enable it.");
@@ -82,6 +86,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await countdownCommand.execute(interaction, countdown);
     } else if (interaction.commandName === voicehubCommand.data.name) {
       await voicehubCommand.execute(interaction);
+    } else if (interaction.commandName === statsCommand.data.name) {
+      await statsCommand.execute(interaction, stats);
     }
   } catch (error) {
     const label = interaction.isChatInputCommand()
@@ -137,6 +143,29 @@ if (port) {
           }
           const params = new URLSearchParams(await readBody(req));
           await bridge.ingestJoin(params.get("name") ?? "", params.get("ip") ?? "");
+          res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
+          return;
+        }
+
+        if (req.method === "POST" && req.url === "/mc/stats") {
+          if (!bridge.authorized(req.headers["x-bridge-secret"])) {
+            res.writeHead(401, { "Content-Type": "text/plain" }).end("unauthorized");
+            return;
+          }
+          const body = JSON.parse(await readBody(req)) as { categories?: unknown };
+          const categories: StatsCategory[] = [];
+          if (Array.isArray(body.categories)) {
+            for (const item of body.categories) {
+              if (!item || typeof item !== "object") continue;
+              const { key, name, value } = item as Record<string, unknown>;
+              if (typeof key !== "string" || !isStatsKey(key)) continue;
+              if (typeof name !== "string" || typeof value !== "number") continue;
+              const cleanName = name.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 32);
+              if (!cleanName || !Number.isFinite(value) || value < 0) continue;
+              categories.push({ key, name: cleanName, value });
+            }
+          }
+          stats.accept(categories);
           res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
           return;
         }

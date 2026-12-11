@@ -5,6 +5,7 @@ import { data as mcsayCommand } from "./commands/mcsay.js";
 import { data as panelCommand } from "./commands/panel.js";
 import { data as rosterCommand } from "./commands/roster.js";
 import { data as sayCommand } from "./commands/say.js";
+import { data as statsCommand } from "./commands/stats.js";
 import { data as statusCommand } from "./commands/status.js";
 import { data as voicehubCommand } from "./commands/voicehub.js";
 import { config } from "./config.js";
@@ -18,6 +19,7 @@ const commandDefinitions = [
   mcsayCommand,
   countdownCommand,
   voicehubCommand,
+  statsCommand,
 ];
 
 export async function registerCommands(token: string, applicationId: string): Promise<void> {
