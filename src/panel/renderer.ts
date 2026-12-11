@@ -350,7 +350,10 @@ function drawFrame(
   );
 
   ctx.textAlign = "right";
-  const time = new Date(snapshot.updatedAt).toLocaleTimeString("en-GB", { hour12: false });
+  const time = new Date(snapshot.updatedAt).toLocaleTimeString("el-GR", {
+    hour12: false,
+    timeZone: "Europe/Athens",
+  });
   ctx.fillText(`updated ${time}`, WIDTH - PAD, footerY);
 }
 
