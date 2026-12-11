@@ -64,12 +64,14 @@ client.on(Events.InteractionCreate, async (interaction) => {
 // Render/Heroku-style hosts expect a web process to bind $PORT; a background worker doesn't set it.
 const port = process.env.PORT;
 if (port) {
+  const deployedCommit =
+    process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? process.env.GIT_COMMIT?.slice(0, 7) ?? "dev";
   http
     .createServer((_req, res) => {
       res.writeHead(200, { "Content-Type": "text/plain" });
-      res.end("ok");
+      res.end(`ok ${deployedCommit}`);
     })
-    .listen(Number(port), () => console.log(`Health server listening on :${port}`));
+    .listen(Number(port), () => console.log(`Health server listening on :${port} (commit ${deployedCommit})`));
 }
 
 await client.login(token);
