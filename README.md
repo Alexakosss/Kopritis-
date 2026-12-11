@@ -8,13 +8,14 @@ Discord bot for the Minecraft server at `37.72.171.122:50010`.
 - **`/panel`** — posts a self-updating, animated player panel (GIF) in the current channel. It shows who is online, how long each player has been online, and refreshes every 15 seconds. **Staff only.**
 - **`/say`** — guided flow: pick a channel (or pass `channel:`), choose *normal message* or *Discohook style*, then fill a modal with text and up to 10 drag-and-drop files. Embed mode: first image becomes the embed image, second the thumbnail. **Staff only.**
 - **`/getip`** — anyone can use it to get the server address in a copy-friendly embed, with a random playful reply.
+- **`/roster`** — posts the username roster panel in the current channel (with an animated green check emoji). Any member clicks **Πρόσθεσε το username σου**, fills the modal, and the request lands in the private admin channel where staff can **approve** it (the name appears on the panel) or **reject** it with an optional reason that is DM'd to the member. **Staff only to post.**
 
 The panel message persists across bot restarts (state is kept in `data/`, which is gitignored). Online times are measured from when the bot first sees a player online; sessions are persisted so a bot restart doesn't reset them.
 
 ## Setup
 
 1. Create a bot at https://discord.com/developers/applications and grab the token + application ID.
-2. Invite it to your server with the `applications.commands` and `bot` scopes, granting **View Channel**, **Send Messages**, **Attach Files** and **Manage Messages** (needed to replace the old panel when `/panel` is re-run).
+2. Invite it to your server with the `applications.commands` and `bot` scopes, granting **View Channel**, **Send Messages**, **Attach Files**, **Manage Messages** (needed to replace the old panel when `/panel` is re-run) and optionally **Manage Expressions** (lets `/roster` create its animated green check emoji; without it a 🟢 is used).
 3. Configure:
 
    ```sh
@@ -78,6 +79,9 @@ All optional, see `.env.example`:
 | `MC_POLL_INTERVAL_MS`      | `10000`             | How often the server is polled             |
 | `PANEL_MAX_ROWS`           | `10`                | Max players shown before "+N more"         |
 | `STAFF_ROLE_ID`            | unset               | Role allowed to use `/say` and `/panel` (guild owner/admin always allowed) |
+| `ROSTER_ADMIN_CHANNEL_ID`  | unset               | Private channel that receives username requests for review                |
+| `ROSTER_TITLE`             | `Κοπρίτες`          | Embed title of the roster panel                                            |
+| `ROSTER_MAX`               | `15`                | Max approved usernames shown in the roster                                 |
 
 ## RCON (recommended)
 

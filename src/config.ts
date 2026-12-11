@@ -30,4 +30,9 @@ export const config = {
     updateIntervalMs: Number(process.env.PANEL_UPDATE_INTERVAL_MS ?? 15_000),
     maxRows: Number(process.env.PANEL_MAX_ROWS ?? 10),
   },
+  roster: {
+    adminChannelId: process.env.ROSTER_ADMIN_CHANNEL_ID || undefined,
+    title: process.env.ROSTER_TITLE || "Κοπρίτες",
+    max: Number(process.env.ROSTER_MAX ?? 15),
+  },
 };
