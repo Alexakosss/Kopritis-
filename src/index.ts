@@ -5,6 +5,7 @@ import {
   MessageFlags,
   type InteractionReplyOptions,
 } from "discord.js";
+import http from "node:http";
 import { requireDiscordCredentials } from "./config.js";
 import * as panelCommand from "./commands/panel.js";
 import * as statusCommand from "./commands/status.js";
@@ -42,6 +43,17 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   }
 });
+
+// Render/Heroku-style hosts expect a web process to bind $PORT; a background worker doesn't set it.
+const port = process.env.PORT;
+if (port) {
+  http
+    .createServer((_req, res) => {
+      res.writeHead(200, { "Content-Type": "text/plain" });
+      res.end("ok");
+    })
+    .listen(Number(port), () => console.log(`Health server listening on :${port}`));
+}
 
 const { token } = requireDiscordCredentials();
 await client.login(token);

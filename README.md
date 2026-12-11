@@ -33,6 +33,28 @@ The panel message persists across bot restarts (state is kept in `data/`, which 
 
 Then run `/panel` in a channel and leave the bot running.
 
+## Deploying on Render
+
+1. Create a **Web Service** from this repo (Node runtime) with:
+   - Build Command: `npm ci`
+   - Start Command: `npm start`
+   - Node version: 20+ (set via the `NODE_VERSION` env var or the runtime selector)
+2. Add environment variables in the Render dashboard — `.env` is not used in production:
+   `DISCORD_TOKEN`, `DISCORD_CLIENT_ID`, optionally `GUILD_ID`, `RCON_PASSWORD`, `PANEL_TITLE`.
+3. Register the slash commands once via the Render **Shell** tab:
+
+   ```sh
+   npm run deploy
+   ```
+
+4. Invite the bot and run `/panel`. The bot also binds `$PORT` with a tiny health endpoint, which a Web Service needs to pass Render's port scan.
+
+Notes:
+
+- Render **free** web services spin down after ~15 minutes of inactivity, which disconnects the bot. For 24/7 uptime use a paid **Background Worker** (start command `npm start`, no port needed) or a paid always-on web service.
+- Render's filesystem is ephemeral: after each redeploy the saved panel message is lost, so run `/panel` again.
+- `Exited with status 127` means the start command itself wasn't found — make sure Start Command is exactly `npm start`, and that the Node runtime is selected.
+
 ## Preview without Discord
 
 Renders the panel GIF to `data/preview-*.gif`:
