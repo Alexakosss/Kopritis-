@@ -363,6 +363,7 @@ export class RosterManager {
       requests: [],
     };
     await this.saveState();
+    await this.refreshPanel();
   }
 
   private async findExistingPanel(
