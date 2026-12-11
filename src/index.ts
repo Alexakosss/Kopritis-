@@ -6,8 +6,10 @@ import {
   type InteractionReplyOptions,
 } from "discord.js";
 import http from "node:http";
+import { ChatBridge } from "./bridge/chat.js";
 import { config, requireDiscordCredentials } from "./config.js";
 import * as getipCommand from "./commands/getip.js";
+import * as mcsayCommand from "./commands/mcsay.js";
 import * as panelCommand from "./commands/panel.js";
 import * as rosterCommand from "./commands/roster.js";
 import * as sayCommand from "./commands/say.js";
@@ -22,11 +24,15 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const tracker = new ServerTracker();
 const panels = new PanelManager(client, tracker);
 const roster = new RosterManager(client);
+const bridge = new ChatBridge(client);
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   void panels.init();
   void roster.init();
+  if (!bridge.enabled) {
+    console.log("Chat bridge disabled: set BRIDGE_SECRET and MC_CHAT_CHANNEL_ID to enable it.");
+  }
 
   if (config.guildId) {
     // Guild-scoped registration makes commands visible immediately on every deploy.
@@ -60,6 +66,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await getipCommand.execute(interaction);
     } else if (interaction.commandName === rosterCommand.data.name) {
       await rosterCommand.execute(interaction, roster);
+    } else if (interaction.commandName === mcsayCommand.data.name) {
+      await mcsayCommand.execute(interaction, bridge);
     }
   } catch (error) {
     const label = interaction.isChatInputCommand()
@@ -82,16 +90,63 @@ client.on(Events.InteractionCreate, async (interaction) => {
 });
 
 // Render/Heroku-style hosts expect a web process to bind $PORT; a background worker doesn't set it.
+// The same server also exposes the Minecraft chat bridge endpoints used by the KopritesBridge plugin.
 const port = process.env.PORT;
 if (port) {
   const deployedCommit =
     process.env.RENDER_GIT_COMMIT?.slice(0, 7) ?? process.env.GIT_COMMIT?.slice(0, 7) ?? "dev";
-  http
-    .createServer((_req, res) => {
-      res.writeHead(200, { "Content-Type": "text/plain" });
-      res.end(`ok ${deployedCommit}`);
-    })
-    .listen(Number(port), () => console.log(`Health server listening on :${port} (commit ${deployedCommit})`));
+
+  const server = http.createServer((req, res) => {
+    void (async () => {
+      try {
+        if (req.method === "POST" && req.url === "/mc/chat") {
+          if (!bridge.authorized(req.headers["x-bridge-secret"])) {
+            res.writeHead(401, { "Content-Type": "text/plain" }).end("unauthorized");
+            return;
+          }
+          const params = new URLSearchParams(await readBody(req));
+          await bridge.ingest(params.get("name") ?? "", params.get("message") ?? "");
+          res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
+          return;
+        }
+
+        if (req.method === "GET" && req.url === "/mc/outbox") {
+          if (!bridge.authorized(req.headers["x-bridge-secret"])) {
+            res.writeHead(401, { "Content-Type": "text/plain" }).end("unauthorized");
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end(bridge.drainOutbox());
+          return;
+        }
+
+        res.writeHead(200, { "Content-Type": "text/plain" }).end(`ok ${deployedCommit}`);
+      } catch (error) {
+        console.error("HTTP endpoint error:", error);
+        if (!res.headersSent) res.writeHead(500, { "Content-Type": "text/plain" });
+        res.end("error");
+      }
+    })();
+  });
+
+  server.listen(Number(port), () => console.log(`Health server listening on :${port} (commit ${deployedCommit})`));
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > 16_384) {
+        reject(new Error("Request body too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
 }
 
 await client.login(token);

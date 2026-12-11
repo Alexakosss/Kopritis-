@@ -35,4 +35,8 @@ export const config = {
     title: process.env.ROSTER_TITLE || "SERVER ROSTER",
     max: Number(process.env.ROSTER_MAX ?? 15),
   },
+  bridge: {
+    secret: process.env.BRIDGE_SECRET || undefined,
+    chatChannelId: process.env.MC_CHAT_CHANNEL_ID || undefined,
+  },
 };

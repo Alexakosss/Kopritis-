@@ -1,0 +1,6 @@
+name: KopritesBridge
+version: 1.0.0
+main: com.koprites.bridge.KopritesBridge
+api-version: '26.2'
+description: Two-way chat bridge between the Minecraft server and the Koprites Discord bot.
+author: Koprites

@@ -9,6 +9,7 @@ Discord bot for the Minecraft server at `37.72.171.122:50010`.
 - **`/say`** — guided flow: pick a channel (or pass `channel:`), choose *normal message* or *Discohook style*, then fill a modal with text and up to 10 drag-and-drop files. Embed mode: first image becomes the embed image, second the thumbnail. **Staff only.**
 - **`/getip`** — anyone can use it to get the server address in a copy-friendly embed, with a random playful reply.
 - **`/roster`** — posts the username roster panel in the current channel (with an animated green check emoji). Any member clicks **Πρόσθεσε το username σου**, fills the modal, and the request lands in the private admin channel where staff can **approve** it (the name appears on the panel) or **reject** it with an optional reason that is DM'd to the member. **Staff only to post.**
+- **Minecraft chat bridge** — in-game chat is mirrored into a Discord channel, and staff can use **`/mcsay`** to broadcast a message in-game. Requires the bundled `bridge-plugin` jar (see below).
 
 The panel message persists across bot restarts (state is kept in `data/`, which is gitignored). Online times are measured from when the bot first sees a player online; sessions are persisted so a bot restart doesn't reset them.
 
@@ -80,8 +81,26 @@ All optional, see `.env.example`:
 | `PANEL_MAX_ROWS`           | `10`                | Max players shown before "+N more"         |
 | `STAFF_ROLE_ID`            | unset               | Role allowed to use `/say` and `/panel` (guild owner/admin always allowed) |
 | `ROSTER_ADMIN_CHANNEL_ID`  | unset               | Private channel that receives username requests for review                |
-| `ROSTER_TITLE`             | `Κοπρίτες`          | Embed title of the roster panel                                            |
+| `ROSTER_TITLE`             | `SERVER ROSTER`     | Embed title of the roster panel                                            |
 | `ROSTER_MAX`               | `15`                | Max approved usernames shown in the roster                                 |
+| `MC_CHAT_CHANNEL_ID`       | unset               | Discord channel where in-game chat is mirrored                             |
+| `BRIDGE_SECRET`            | unset               | Shared secret between the bot and the `KopritesBridge` plugin              |
+
+## Minecraft chat bridge
+
+Two-way chat between the server and Discord:
+
+- in-game player chat → posted as `**Player:** message` in `MC_CHAT_CHANNEL_ID`;
+- `/mcsay message` (staff) → broadcasts `[Discord] user: message` in-game.
+
+Setup:
+
+1. Upload `bridge-plugin/target/koprites-bridge.jar` to the server's `plugins/` folder (GravelHost panel → Files) and restart the server.
+2. In Render, add `MC_CHAT_CHANNEL_ID` (the mirror channel's ID) and `BRIDGE_SECRET` (any random string, e.g. a 32-char hex).
+3. Edit `plugins/KopritesBridge/config.yml` on the server: keep `bot-url: https://kopritis.onrender.com` and set `secret` to the exact same value as `BRIDGE_SECRET`. Restart the server.
+4. Chat in-game shows up in the channel; `/mcsay` reaches the server within ~2 seconds (the plugin polls the bot, which also keeps the free Render service awake).
+
+The plugin is built with `cd bridge-plugin && mvn package` (JDK 25 + Maven; the jar targets Paper `26.2`). The bot endpoints (`/mc/chat`, `/mc/outbox`) are only served when `PORT` is set, i.e. when deployed on Render, and are protected by `BRIDGE_SECRET`.
 
 ## RCON (recommended)
 

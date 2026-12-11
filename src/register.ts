@@ -1,12 +1,13 @@
 import { REST, Routes } from "discord.js";
 import { data as getipCommand } from "./commands/getip.js";
+import { data as mcsayCommand } from "./commands/mcsay.js";
 import { data as panelCommand } from "./commands/panel.js";
 import { data as rosterCommand } from "./commands/roster.js";
 import { data as sayCommand } from "./commands/say.js";
 import { data as statusCommand } from "./commands/status.js";
 import { config } from "./config.js";
 
-const commandDefinitions = [statusCommand, panelCommand, sayCommand, getipCommand, rosterCommand];
+const commandDefinitions = [statusCommand, panelCommand, sayCommand, getipCommand, rosterCommand, mcsayCommand];
 
 export async function registerCommands(token: string, applicationId: string): Promise<void> {
   const body = commandDefinitions.map((command) => command.toJSON());

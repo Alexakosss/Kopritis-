@@ -1,0 +1,9 @@
+# Base URL of the Discord bot (Render service URL)
+bot-url: "https://kopritis.onrender.com"
+
+# Shared secret — generate a random string and set the same value
+# as BRIDGE_SECRET in the bot's environment variables on Render
+secret: "change-me"
+
+# How often the plugin checks for Discord messages to show in-game (seconds)
+poll-seconds: 2
