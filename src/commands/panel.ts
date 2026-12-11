@@ -1,5 +1,6 @@
-import { MessageFlags, SlashCommandBuilder, TextChannel, type ChatInputCommandInteraction } from "discord.js";
+import { MessageFlags, SlashCommandBuilder, TextChannel, type ChatInputCommandInteraction, type GuildMember } from "discord.js";
 import type { PanelManager } from "../panel/panel.js";
+import { isStaff } from "../permissions.js";
 
 export const data = new SlashCommandBuilder()
   .setName("panel")
@@ -7,6 +8,11 @@ export const data = new SlashCommandBuilder()
 
 export async function execute(interaction: ChatInputCommandInteraction, panels: PanelManager): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  if (!isStaff(interaction.member as GuildMember | null)) {
+    await interaction.editReply("Μόνο staff μπορεί να χρησιμοποιήσει το `/panel`.");
+    return;
+  }
 
   if (!(interaction.channel instanceof TextChannel)) {
     await interaction.editReply("This command only works in a regular text channel.");

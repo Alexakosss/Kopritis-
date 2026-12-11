@@ -1,147 +1,277 @@
 import {
+  ActionRowBuilder,
   AttachmentBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelSelectMenuBuilder,
   ChannelType,
+  DiscordjsError,
+  DiscordjsErrorCodes,
   EmbedBuilder,
+  FileUploadBuilder,
+  LabelBuilder,
   MessageFlags,
+  ModalBuilder,
   NewsChannel,
-  PermissionFlagsBits,
   SlashCommandBuilder,
   TextChannel,
+  TextInputStyle,
   type ChatInputCommandInteraction,
+  type GuildMember,
+  type MessageComponentInteraction,
+  type ModalSubmitInteraction,
 } from "discord.js";
 import { extname } from "node:path";
+import { isStaff } from "../permissions.js";
+
+const PROMPT_TIMEOUT_MS = 2 * 60 * 1000;
+const MODAL_TIMEOUT_MS = 15 * 60 * 1000;
+
+type PostableChannel = TextChannel | NewsChannel;
+type SayMode = "normal" | "embed";
 
 export const data = new SlashCommandBuilder()
   .setName("say")
-  .setDescription("Send a message as the bot — plain text, files, or a Discohook-style embed")
+  .setDescription("Send a message as the bot — normal message or Discohook-style embed")
   .addChannelOption((option) =>
     option
       .setName("channel")
-      .setDescription("Channel to post in")
-      .setRequired(true)
+      .setDescription("Where to post (if omitted, you'll pick it in a menu)")
+      .setRequired(false)
       .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement),
-  )
-  .addStringOption((option) =>
-    option.setName("text").setDescription("Plain message text (shown above any embed)").setMaxLength(2000).setRequired(false),
-  )
-  .addAttachmentOption((option) =>
-    option.setName("image").setDescription("File to attach").setRequired(false),
-  )
-  .addAttachmentOption((option) =>
-    option.setName("image2").setDescription("Extra file (optional)").setRequired(false),
-  )
-  .addAttachmentOption((option) =>
-    option.setName("image3").setDescription("Extra file (optional)").setRequired(false),
-  )
-  .addStringOption((option) =>
-    option.setName("embed_title").setDescription("Embed title").setMaxLength(256).setRequired(false),
-  )
-  .addStringOption((option) =>
-    option
-      .setName("embed_description")
-      .setDescription("Embed body — line breaks are supported")
-      .setMaxLength(4000)
-      .setRequired(false),
-  )
-  .addStringOption((option) =>
-    option.setName("color").setDescription("Embed accent color, e.g. #5865F2").setMaxLength(7).setRequired(false),
-  )
-  .addAttachmentOption((option) =>
-    option.setName("embed_image").setDescription("Large image inside the embed").setRequired(false),
-  )
-  .addAttachmentOption((option) =>
-    option.setName("embed_thumbnail").setDescription("Small thumbnail in the embed corner").setRequired(false),
-  )
-  .addStringOption((option) =>
-    option.setName("embed_footer").setDescription("Small footer text").setMaxLength(2048).setRequired(false),
   );
+
+function isPostable(channel: unknown): channel is PostableChannel {
+  return channel instanceof TextChannel || channel instanceof NewsChannel;
+}
 
 function parseColor(input: string): number | null {
   const match = /^#?([0-9a-f]{6})$/i.exec(input.trim());
   return match ? Number.parseInt(match[1], 16) : null;
 }
 
-export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
-  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+async function respond(interaction: ChatInputCommandInteraction, content: string): Promise<void> {
+  const payload = { content, flags: MessageFlags.Ephemeral } as const;
+  if (interaction.replied || interaction.deferred) await interaction.followUp(payload);
+  else await interaction.reply(payload);
+}
 
-  const target = interaction.options.getChannel("channel", true);
-  if (!(target instanceof TextChannel || target instanceof NewsChannel)) {
-    await interaction.editReply("That channel type isn't supported — pick a regular text channel.");
-    return;
+async function prompt(
+  interaction: ChatInputCommandInteraction,
+  content: string,
+  row: ActionRowBuilder<ChannelSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>,
+): Promise<void> {
+  const payload = { content, components: [row] };
+  if (interaction.replied) await interaction.editReply(payload);
+  else await interaction.reply({ ...payload, flags: MessageFlags.Ephemeral });
+}
+
+async function pickChannel(interaction: ChatInputCommandInteraction): Promise<PostableChannel | null> {
+  const select = new ChannelSelectMenuBuilder()
+    .setCustomId("say-channel")
+    .setPlaceholder("Επιλογή καναλιού")
+    .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+    .setMinValues(1)
+    .setMaxValues(1);
+
+  await prompt(
+    interaction,
+    "Πού να στείλω το μήνυμα;",
+    new ActionRowBuilder<ChannelSelectMenuBuilder>().addComponents(select),
+  );
+
+  const promptMessage = await interaction.fetchReply();
+  const choice = await promptMessage.awaitMessageComponent({
+    time: PROMPT_TIMEOUT_MS,
+    filter: (component) => component.user.id === interaction.user.id && component.customId === "say-channel",
+  });
+
+  if (!choice.isChannelSelectMenu()) return null;
+
+  const picked = choice.channels.first();
+  await choice.update({ content: picked ? `Κανάλι: ${picked}` : "Κανάλι: —", components: [] });
+
+  if (!picked || !isPostable(picked)) {
+    await interaction.followUp({
+      content: "That channel type isn't supported — pick a regular text channel.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return null;
   }
 
-  if (!target.permissionsFor(interaction.user)?.has(PermissionFlagsBits.ManageMessages)) {
-    await interaction.editReply("You need the **Manage Messages** permission in that channel to use `/say`.");
-    return;
-  }
+  return picked;
+}
 
-  const text = interaction.options.getString("text")?.trim() ?? "";
-  const files = ["image", "image2", "image3"]
-    .map((name) => interaction.options.getAttachment(name))
-    .filter((attachment) => attachment !== null)
-    .map((attachment) => new AttachmentBuilder(attachment.url, { name: attachment.name }));
+async function askMode(
+  interaction: ChatInputCommandInteraction,
+  channel: PostableChannel,
+): Promise<{ mode: SayMode; choice: MessageComponentInteraction }> {
+  const buttons = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId("say-mode:normal").setLabel("Κανονικό μήνυμα").setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId("say-mode:embed").setLabel("Discohook style").setStyle(ButtonStyle.Secondary),
+  );
 
-  const title = interaction.options.getString("embed_title")?.trim() ?? "";
-  const description = interaction.options.getString("embed_description")?.trim() ?? "";
-  const footer = interaction.options.getString("embed_footer")?.trim() ?? "";
-  const colorInput = interaction.options.getString("color");
-  const embedImage = interaction.options.getAttachment("embed_image");
-  const embedThumbnail = interaction.options.getAttachment("embed_thumbnail");
+  await prompt(interaction, `Πώς να στείλω το μήνυμα στο ${channel};`, buttons);
 
-  let color: number | undefined;
-  if (colorInput) {
-    const parsed = parseColor(colorInput);
-    if (parsed === null) {
-      await interaction.editReply("Invalid `color` — use a hex code like `#5865F2`.");
+  const promptMessage = await interaction.fetchReply();
+  const choice = await promptMessage.awaitMessageComponent({
+    time: PROMPT_TIMEOUT_MS,
+    filter: (component) => component.user.id === interaction.user.id && component.isButton(),
+  });
+
+  return { mode: choice.customId === "say-mode:embed" ? "embed" : "normal", choice };
+}
+
+function textLabel(
+  customId: string,
+  label: string,
+  style: TextInputStyle,
+  maxLength: number,
+  placeholder?: string,
+): LabelBuilder {
+  return new LabelBuilder().setLabel(label).setTextInputComponent((input) => {
+    input.setCustomId(customId).setStyle(style).setMaxLength(maxLength).setRequired(false);
+    if (placeholder) input.setPlaceholder(placeholder);
+    return input;
+  });
+}
+
+function fileUploadLabel(): LabelBuilder {
+  return new LabelBuilder()
+    .setLabel("Εικόνες")
+    .setDescription("Προαιρετικά, έως 10 αρχεία / 20 MB το καθένα")
+    .setFileUploadComponent((upload) =>
+      upload.setCustomId("files").setMinValues(0).setMaxValues(10).setRequired(false),
+    );
+}
+
+function buildModal(mode: SayMode, customId: string): ModalBuilder {
+  const modal = new ModalBuilder().setCustomId(customId).setTitle("Αποστολή μηνύματος");
+
+  modal.addComponents(
+    ...(mode === "normal"
+      ? [textLabel("message", "Μήνυμα", TextInputStyle.Paragraph, 2000, "Γράψε το μήνυμα…"), fileUploadLabel()]
+      : [
+          textLabel("title", "Τίτλος", TextInputStyle.Short, 256),
+          textLabel("description", "Περιγραφή", TextInputStyle.Paragraph, 4000),
+          textLabel("color", "Χρώμα (hex)", TextInputStyle.Short, 7, "#5865F2"),
+          textLabel("footer", "Footer", TextInputStyle.Short, 2048),
+          fileUploadLabel(),
+        ]),
+  );
+
+  return modal;
+}
+
+async function sendFromModal(submit: ModalSubmitInteraction, channel: PostableChannel, mode: SayMode): Promise<void> {
+  const uploads = [...(submit.fields.getUploadedFiles("files")?.values() ?? [])];
+
+  if (mode === "normal") {
+    const text = submit.fields.getTextInputValue("message").trim();
+    if (!text && uploads.length === 0) {
+      await submit.editReply("Γράψε κείμενο ή πρόσθεσε αρχεία.");
       return;
     }
-    color = parsed;
-  }
 
-  const wantsEmbed = Boolean(title || description || footer || colorInput || embedImage || embedThumbnail);
-  let embed: EmbedBuilder | undefined;
+    await channel.send({
+      content: text || undefined,
+      files: uploads.map((file) => new AttachmentBuilder(file.url, { name: file.name })),
+    });
+  } else {
+    const title = submit.fields.getTextInputValue("title").trim();
+    const description = submit.fields.getTextInputValue("description").trim();
+    const colorInput = submit.fields.getTextInputValue("color").trim();
+    const footer = submit.fields.getTextInputValue("footer").trim();
 
-  if (wantsEmbed) {
-    if (!title && !description && !embedImage && !embedThumbnail) {
-      await interaction.editReply("To build an embed, add at least a title, a description, or an image.");
-      return;
+    let color: number | undefined;
+    if (colorInput) {
+      const parsed = parseColor(colorInput);
+      if (parsed === null) {
+        await submit.editReply("Μη έγκυρο `color` — χρησιμοποίησε hex όπως `#5865F2`.");
+        return;
+      }
+      color = parsed;
     }
 
-    embed = new EmbedBuilder().setColor(color ?? 0x5865f2);
+    const files: AttachmentBuilder[] = [];
+    const embed = new EmbedBuilder().setColor(color ?? 0x5865f2);
     if (title) embed.setTitle(title);
     if (description) embed.setDescription(description);
     if (footer) embed.setFooter({ text: footer });
 
-    if (embedImage) {
-      const name = `embed-image${extname(embedImage.name) || ".png"}`;
+    const [imageFile, thumbnailFile, ...extraFiles] = uploads;
+    if (imageFile) {
+      const name = `embed-image${extname(imageFile.name) || ".png"}`;
       embed.setImage(`attachment://${name}`);
-      files.push(new AttachmentBuilder(embedImage.url, { name }));
+      files.push(new AttachmentBuilder(imageFile.url, { name }));
     }
-    if (embedThumbnail) {
-      const name = `embed-thumbnail${extname(embedThumbnail.name) || ".png"}`;
+    if (thumbnailFile) {
+      const name = `embed-thumbnail${extname(thumbnailFile.name) || ".png"}`;
       embed.setThumbnail(`attachment://${name}`);
-      files.push(new AttachmentBuilder(embedThumbnail.url, { name }));
+      files.push(new AttachmentBuilder(thumbnailFile.url, { name }));
     }
+    for (const extra of extraFiles) {
+      files.push(new AttachmentBuilder(extra.url, { name: extra.name }));
+    }
+
+    if (!title && !description && !imageFile) {
+      await submit.editReply("Για embed βάλε τουλάχιστον τίτλο, περιγραφή ή εικόνα.");
+      return;
+    }
+
+    await channel.send({ embeds: [embed], files });
   }
 
-  if (!text && files.length === 0 && !embed) {
-    await interaction.editReply("Provide some text, an image, or embed content.");
-    return;
-  }
+  await submit.editReply(`Το μήνυμα στάλθηκε στο ${channel}.`);
+}
 
+export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
   try {
-    await target.send({
-      content: text || undefined,
-      files,
-      embeds: embed ? [embed] : [],
-    });
-  } catch (error) {
-    console.error("Failed to send /say message:", error);
-    await interaction.editReply(
-      `Couldn't send to ${target} — check that I have **View Channel**, **Send Messages** and **Attach Files** there.`,
-    );
-    return;
-  }
+    if (!isStaff(interaction.member as GuildMember | null)) {
+      await respond(interaction, "Μόνο staff μπορεί να χρησιμοποιήσει το `/say`.");
+      return;
+    }
 
-  await interaction.editReply(`Message sent to ${target}.`);
+    const optionChannel = interaction.options.getChannel("channel");
+    let channel: PostableChannel | null = isPostable(optionChannel) ? optionChannel : null;
+
+    if (optionChannel && !channel) {
+      await respond(interaction, "That channel type isn't supported — pick a regular text channel.");
+      return;
+    }
+
+    if (!channel) {
+      channel = await pickChannel(interaction);
+      if (!channel) return;
+    }
+
+    const { mode, choice } = await askMode(interaction, channel);
+
+    const modalId = `say-modal:${mode}:${channel.id}`;
+    await choice.showModal(buildModal(mode, modalId));
+
+    const submit = await choice.awaitModalSubmit({
+      time: MODAL_TIMEOUT_MS,
+      filter: (modal) => modal.customId === modalId && modal.user.id === interaction.user.id,
+    });
+
+    await submit.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+      await sendFromModal(submit, channel, mode);
+    } catch (error) {
+      console.error("Failed to send /say message:", error);
+      await submit.editReply(
+        `Δεν μπόρεσα να στείλω στο ${channel} — τσέκαρε ότι έχω **View Channel**, **Send Messages** και **Attach Files**.`,
+      );
+    }
+
+    await interaction.editReply({ components: [] }).catch(() => undefined);
+  } catch (error) {
+    if (error instanceof DiscordjsError && error.code === DiscordjsErrorCodes.InteractionCollectorError) {
+      await respond(interaction, "Έληξε ο χρόνος — τρέξε ξανά το `/say`.").catch(() => undefined);
+      return;
+    }
+    console.error("Error in /say:", error);
+    await respond(interaction, "Κάτι πήγε στραβά με το `/say`.").catch(() => undefined);
+  }
 }

@@ -12,6 +12,7 @@ const mcHost = process.env.MC_HOST || "37.72.171.122";
 
 export const config = {
   guildId: process.env.GUILD_ID || undefined,
+  staffRoleId: process.env.STAFF_ROLE_ID || undefined,
   minecraft: {
     host: mcHost,
     port: Number(process.env.MC_PORT ?? 50010),

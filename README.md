@@ -5,8 +5,8 @@ Discord bot for the Minecraft server at `37.72.171.122:50010`.
 ## Features
 
 - **`/status`** — one-shot embed with online state, player count, version, MOTD and latency.
-- **`/panel`** — posts a self-updating, animated player panel (GIF) in the current channel. It shows who is online, how long each player has been online, and refreshes every 15 seconds.
-- **`/say`** — send a message as the bot to any text channel: plain text, up to 3 attached files, and/or a Discohook-style embed (`embed_title`, `embed_description`, `color`, `embed_image`, `embed_thumbnail`, `embed_footer`). Requires the **Manage Messages** permission in the target channel.
+- **`/panel`** — posts a self-updating, animated player panel (GIF) in the current channel. It shows who is online, how long each player has been online, and refreshes every 15 seconds. **Staff only.**
+- **`/say`** — guided flow: pick a channel (or pass `channel:`), choose *normal message* or *Discohook style*, then fill a modal with text and up to 10 drag-and-drop files. Embed mode: first image becomes the embed image, second the thumbnail. **Staff only.**
 - **`/getip`** — anyone can use it to get the server address in a copy-friendly embed, with a random playful reply.
 
 The panel message persists across bot restarts (state is kept in `data/`, which is gitignored). Online times are measured from when the bot first sees a player online; sessions are persisted so a bot restart doesn't reset them.
@@ -77,6 +77,7 @@ All optional, see `.env.example`:
 | `PANEL_UPDATE_INTERVAL_MS` | `15000`             | How often the panel GIF is re-rendered     |
 | `MC_POLL_INTERVAL_MS`      | `10000`             | How often the server is polled             |
 | `PANEL_MAX_ROWS`           | `10`                | Max players shown before "+N more"         |
+| `STAFF_ROLE_ID`            | unset               | Role allowed to use `/say` and `/panel` (guild owner/admin always allowed) |
 
 ## RCON (recommended)
 
