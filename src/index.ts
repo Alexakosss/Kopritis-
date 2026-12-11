@@ -8,12 +8,14 @@ import {
 import http from "node:http";
 import { ChatBridge } from "./bridge/chat.js";
 import { config, requireDiscordCredentials } from "./config.js";
+import * as countdownCommand from "./commands/countdown.js";
 import * as getipCommand from "./commands/getip.js";
 import * as mcsayCommand from "./commands/mcsay.js";
 import * as panelCommand from "./commands/panel.js";
 import * as rosterCommand from "./commands/roster.js";
 import * as sayCommand from "./commands/say.js";
 import * as statusCommand from "./commands/status.js";
+import { GrandOpeningCountdown } from "./countdown/countdown.js";
 import { PanelManager } from "./panel/panel.js";
 import { ServerTracker } from "./panel/tracker.js";
 import { registerCommands } from "./register.js";
@@ -24,12 +26,14 @@ const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const tracker = new ServerTracker();
 const panels = new PanelManager(client, tracker);
 const roster = new RosterManager(client);
+const countdown = new GrandOpeningCountdown(client);
 const bridge = new ChatBridge(client);
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   void panels.init();
   void roster.init();
+  void countdown.init();
   if (!bridge.enabled) {
     console.log("Chat bridge disabled: set BRIDGE_SECRET and MC_CHAT_CHANNEL_ID to enable it.");
   }
@@ -68,6 +72,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await rosterCommand.execute(interaction, roster);
     } else if (interaction.commandName === mcsayCommand.data.name) {
       await mcsayCommand.execute(interaction, bridge);
+    } else if (interaction.commandName === countdownCommand.data.name) {
+      await countdownCommand.execute(interaction, countdown);
     }
   } catch (error) {
     const label = interaction.isChatInputCommand()
