@@ -6,6 +6,7 @@ Discord bot for the Minecraft server at `37.72.171.122:50010`.
 
 - **`/status`** — one-shot embed with online state, player count, version, MOTD and latency.
 - **`/panel`** — posts a self-updating, animated player panel (GIF) in the current channel. It shows who is online, how long each player has been online, and refreshes every 15 seconds.
+- **`/say`** — send a message as the bot to any text channel, with optional attachments (up to 3 images/files). Requires the **Manage Messages** permission in the target channel.
 
 The panel message persists across bot restarts (state is kept in `data/`, which is gitignored). Online times are measured from when the bot first sees a player online; sessions are persisted so a bot restart doesn't reset them.
 

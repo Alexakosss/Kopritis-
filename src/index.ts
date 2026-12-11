@@ -8,6 +8,7 @@ import {
 import http from "node:http";
 import { config, requireDiscordCredentials } from "./config.js";
 import * as panelCommand from "./commands/panel.js";
+import * as sayCommand from "./commands/say.js";
 import * as statusCommand from "./commands/status.js";
 import { PanelManager } from "./panel/panel.js";
 import { ServerTracker } from "./panel/tracker.js";
@@ -40,6 +41,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await statusCommand.execute(interaction);
     } else if (interaction.commandName === panelCommand.data.name) {
       await panelCommand.execute(interaction, panels);
+    } else if (interaction.commandName === sayCommand.data.name) {
+      await sayCommand.execute(interaction);
     }
   } catch (error) {
     console.error(`Error handling /${interaction.commandName}:`, error);
