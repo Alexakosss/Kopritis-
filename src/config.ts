@@ -40,4 +40,7 @@ export const config = {
     chatChannelId: process.env.MC_CHAT_CHANNEL_ID || undefined,
     joinLogChannelId: process.env.MC_JOIN_LOG_CHANNEL_ID || undefined,
   },
+  voice: {
+    hubName: process.env.VOICE_HUB_NAME || "➕ Join to create",
+  },
 };

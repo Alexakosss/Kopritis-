@@ -10,6 +10,7 @@ Discord bot for the Minecraft server at `37.72.171.122:50010`.
 - **`/getip`** — anyone can use it to get the server address in a copy-friendly embed, with a random playful reply.
 - **`/countdown`** — posts a big animated GIF countdown in this channel (optional `time:`, default 21:00 Greece): scenery shots crossfade every 5 seconds, and the clock is drawn right into the GIF. The bot re-renders the image every second so the digits stay in sync, then switches to "WE ARE LIVE" with the IP when it hits zero. **Staff only.** Slide photos live in `assets/slides/`. **Staff only.**
 - **`/roster`** — posts the username roster panel in the current channel (with an animated green check emoji). Any member clicks **Add your username**, fills the modal, and the request lands in the private admin channel where staff can **approve** it (the name appears on the panel) or **reject** it with an optional reason that is DM'd to the member. Staff can also remove a player from the panel with the **Remove player** button. **Staff only to post.**
+- **`/voicehub`** — creates the "join to create" voice channel. When a member joins it, the bot gives them their own temporary voice channel, moves them in, and deletes it automatically once it's empty. **Staff only.**
 - **Minecraft chat bridge** — in-game chat is mirrored into a Discord channel, and staff can use **`/mcsay`** to broadcast a message in-game. Requires the bundled `bridge-plugin` jar (see below).
 
 The panel message persists across bot restarts (state is kept in `data/`, which is gitignored). Online times are measured from when the bot first sees a player online; sessions are persisted so a bot restart doesn't reset them.
@@ -17,7 +18,7 @@ The panel message persists across bot restarts (state is kept in `data/`, which 
 ## Setup
 
 1. Create a bot at https://discord.com/developers/applications and grab the token + application ID.
-2. Invite it to your server with the `applications.commands` and `bot` scopes, granting **View Channel**, **Send Messages**, **Attach Files**, **Manage Messages** (needed to replace the old panel when `/panel` is re-run) and optionally **Manage Expressions** (lets `/roster` create its animated green check emoji; without it a 🟢 is used).
+2. Invite it to your server with the `applications.commands` and `bot` scopes, granting **View Channel**, **Send Messages**, **Attach Files**, **Manage Messages** (needed to replace the old panel when `/panel` is re-run), **Manage Channels** + **Move Members** (temporary voice rooms) and optionally **Manage Expressions** (lets `/roster` create its animated green check emoji; without it a 🟢 is used).
 3. Configure:
 
    ```sh
@@ -87,6 +88,7 @@ All optional, see `.env.example`:
 | `MC_CHAT_CHANNEL_ID`       | unset               | Discord channel where in-game chat is mirrored                             |
 | `MC_JOIN_LOG_CHANNEL_ID`   | unset               | Staff-only channel that logs joins with the player IP                     |
 | `BRIDGE_SECRET`            | unset               | Shared secret between the bot and the `KopritesBridge` plugin              |
+| `VOICE_HUB_NAME`           | `➕ Join to create` | Name of the join-to-create voice channel; members joining it get a temp room |
 
 ## Minecraft chat bridge
 

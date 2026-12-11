@@ -15,18 +15,23 @@ import * as panelCommand from "./commands/panel.js";
 import * as rosterCommand from "./commands/roster.js";
 import * as sayCommand from "./commands/say.js";
 import * as statusCommand from "./commands/status.js";
+import * as voicehubCommand from "./commands/voicehub.js";
 import { GrandOpeningCountdown } from "./countdown/countdown.js";
 import { PanelManager } from "./panel/panel.js";
 import { ServerTracker } from "./panel/tracker.js";
 import { registerCommands } from "./register.js";
 import { RosterManager } from "./roster/roster.js";
+import { TempVoiceManager } from "./voice/tempvoice.js";
 
 const { token } = requireDiscordCredentials();
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
+});
 const tracker = new ServerTracker();
 const panels = new PanelManager(client, tracker);
 const roster = new RosterManager(client);
 const countdown = new GrandOpeningCountdown(client);
+const tempVoice = new TempVoiceManager(client);
 const bridge = new ChatBridge(client);
 
 client.once(Events.ClientReady, (readyClient) => {
@@ -34,6 +39,7 @@ client.once(Events.ClientReady, (readyClient) => {
   void panels.init();
   void roster.init();
   void countdown.init();
+  void tempVoice.init();
   if (!bridge.enabled) {
     console.log("Chat bridge disabled: set BRIDGE_SECRET and MC_CHAT_CHANNEL_ID to enable it.");
   }
@@ -74,6 +80,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await mcsayCommand.execute(interaction, bridge);
     } else if (interaction.commandName === countdownCommand.data.name) {
       await countdownCommand.execute(interaction, countdown);
+    } else if (interaction.commandName === voicehubCommand.data.name) {
+      await voicehubCommand.execute(interaction);
     }
   } catch (error) {
     const label = interaction.isChatInputCommand()
@@ -93,6 +101,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await interaction.reply(message).catch(() => undefined);
     }
   }
+});
+
+client.on(Events.VoiceStateUpdate, (oldState, newState) => {
+  void tempVoice
+    .handleVoiceState(oldState, newState)
+    .catch((error) => console.error("Temp voice handling failed:", error));
 });
 
 // Render/Heroku-style hosts expect a web process to bind $PORT; a background worker doesn't set it.
