@@ -14,6 +14,7 @@ import {
   ModalBuilder,
   NewsChannel,
   SlashCommandBuilder,
+  StringSelectMenuBuilder,
   TextChannel,
   TextInputStyle,
   type ChatInputCommandInteraction,
@@ -26,6 +27,19 @@ import { isStaff } from "../permissions.js";
 
 const PROMPT_TIMEOUT_MS = 2 * 60 * 1000;
 const MODAL_TIMEOUT_MS = 15 * 60 * 1000;
+
+const EMBED_COLORS = [
+  { label: "Blurple", value: "#5865F2", emoji: "🟦" },
+  { label: "Πράσινο", value: "#23A55A", emoji: "🟩" },
+  { label: "Κόκκινο", value: "#ED4245", emoji: "🟥" },
+  { label: "Κίτρινο", value: "#FEE75C", emoji: "🟨" },
+  { label: "Πορτοκαλί", value: "#F97316", emoji: "🟧" },
+  { label: "Ροζ", value: "#EB459E", emoji: "🌸" },
+  { label: "Μωβ", value: "#9B59B6", emoji: "🟪" },
+  { label: "Τιρκουάζ", value: "#1ABC9C", emoji: "🧊" },
+  { label: "Μαύρο", value: "#000000", emoji: "⬛" },
+  { label: "Άσπρο", value: "#FFFFFF", emoji: "⬜" },
+] as const;
 
 type PostableChannel = TextChannel | NewsChannel;
 type SayMode = "normal" | "embed";
@@ -128,12 +142,30 @@ function textLabel(
   style: TextInputStyle,
   maxLength: number,
   placeholder?: string,
+  description?: string,
 ): LabelBuilder {
-  return new LabelBuilder().setLabel(label).setTextInputComponent((input) => {
+  const labelBuilder = new LabelBuilder().setLabel(label);
+  if (description) labelBuilder.setDescription(description);
+  return labelBuilder.setTextInputComponent((input) => {
     input.setCustomId(customId).setStyle(style).setMaxLength(maxLength).setRequired(false);
     if (placeholder) input.setPlaceholder(placeholder);
     return input;
   });
+}
+
+function colorLabel(): LabelBuilder {
+  return new LabelBuilder()
+    .setLabel("Χρώμα")
+    .setDescription("Διάλεξε χρώμα για το embed")
+    .setStringSelectMenuComponent((select) =>
+      select
+        .setCustomId("color")
+        .setPlaceholder("Χρώμα")
+        .setMinValues(1)
+        .setMaxValues(1)
+        .setRequired(true)
+        .addOptions(EMBED_COLORS.map((color) => ({ label: color.label, value: color.value, emoji: { name: color.emoji } }))),
+    );
 }
 
 function fileUploadLabel(): LabelBuilder {
@@ -154,8 +186,15 @@ function buildModal(mode: SayMode, customId: string): ModalBuilder {
       : [
           textLabel("title", "Τίτλος", TextInputStyle.Short, 256),
           textLabel("description", "Περιγραφή", TextInputStyle.Paragraph, 4000),
-          textLabel("color", "Χρώμα (hex)", TextInputStyle.Short, 7, "#5865F2"),
-          textLabel("footer", "Footer", TextInputStyle.Short, 2048),
+          colorLabel(),
+          textLabel(
+            "footer",
+            "Footer",
+            TextInputStyle.Short,
+            2048,
+            undefined,
+            "Προαιρετικό — μικρό κείμενο στο κάτω μέρος του embed",
+          ),
           fileUploadLabel(),
         ]),
   );
@@ -180,21 +219,13 @@ async function sendFromModal(submit: ModalSubmitInteraction, channel: PostableCh
   } else {
     const title = submit.fields.getTextInputValue("title").trim();
     const description = submit.fields.getTextInputValue("description").trim();
-    const colorInput = submit.fields.getTextInputValue("color").trim();
+    const [colorValue] = submit.fields.getStringSelectValues("color");
     const footer = submit.fields.getTextInputValue("footer").trim();
 
-    let color: number | undefined;
-    if (colorInput) {
-      const parsed = parseColor(colorInput);
-      if (parsed === null) {
-        await submit.editReply("Μη έγκυρο `color` — χρησιμοποίησε hex όπως `#5865F2`.");
-        return;
-      }
-      color = parsed;
-    }
+    const color = (colorValue ? parseColor(colorValue) : null) ?? 0x5865f2;
 
     const files: AttachmentBuilder[] = [];
-    const embed = new EmbedBuilder().setColor(color ?? 0x5865f2);
+    const embed = new EmbedBuilder().setColor(color);
     if (title) embed.setTitle(title);
     if (description) embed.setDescription(description);
     if (footer) embed.setFooter({ text: footer });
