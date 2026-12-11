@@ -6,12 +6,14 @@ import {
   type InteractionReplyOptions,
 } from "discord.js";
 import http from "node:http";
-import { requireDiscordCredentials } from "./config.js";
+import { config, requireDiscordCredentials } from "./config.js";
 import * as panelCommand from "./commands/panel.js";
 import * as statusCommand from "./commands/status.js";
 import { PanelManager } from "./panel/panel.js";
 import { ServerTracker } from "./panel/tracker.js";
+import { registerCommands } from "./register.js";
 
+const { token } = requireDiscordCredentials();
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 const tracker = new ServerTracker();
 const panels = new PanelManager(client, tracker);
@@ -19,6 +21,15 @@ const panels = new PanelManager(client, tracker);
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
   void panels.init();
+
+  if (config.guildId) {
+    // Guild-scoped registration makes commands visible immediately on every deploy.
+    void registerCommands(token, readyClient.user.id).catch((error) =>
+      console.error("Command registration failed:", error),
+    );
+  } else {
+    console.log("GUILD_ID not set: slash commands are global. Run `npm run deploy` if they are missing.");
+  }
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -55,5 +66,4 @@ if (port) {
     .listen(Number(port), () => console.log(`Health server listening on :${port}`));
 }
 
-const { token } = requireDiscordCredentials();
 await client.login(token);
