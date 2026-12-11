@@ -11,8 +11,8 @@ import path from "node:path";
 import { config } from "../config.js";
 
 const STATE_FILE = path.resolve("data", "countdown.json");
-const IMAGE_FILE = path.resolve("assets", "grand-opening.webp");
-const IMAGE_NAME = "grand-opening.webp";
+const IMAGE_FILE = path.resolve("assets", "opening-slideshow.gif");
+const IMAGE_NAME = "opening-slideshow.gif";
 const TICK_MS = 1000;
 const DIVIDER = "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
 

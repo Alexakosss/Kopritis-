@@ -14,6 +14,7 @@
     "deploy": "tsx src/deploy-commands.ts",
     "preview": "tsx src/preview.ts",
     "preview:demo": "tsx src/preview.ts --demo",
+    "slideshow": "tsx scripts/build-slideshow.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
