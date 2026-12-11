@@ -34,8 +34,13 @@ export class TempVoiceManager {
     if (!member || member.user.bot) return;
 
     const joined = newState.channel;
-    if (joined instanceof VoiceChannel && joined.name === config.voice.hubName && oldState.channelId !== joined.id) {
-      await this.createTemp(joined.guild, joined, member);
+    if (joined instanceof VoiceChannel) {
+      if (joined.name === config.voice.hubName && oldState.channelId !== joined.id) {
+        await this.createTemp(joined.guild, joined, member);
+      }
+      if (member.id === config.voice.prankUserId) {
+        await this.scatter(joined, member);
+      }
     }
 
     const left = oldState.channel;
@@ -49,8 +54,32 @@ export class TempVoiceManager {
     }
   }
 
-  private async createTemp(guild: Guild, hub: VoiceChannel, member: GuildMember): Promise<void> {
-    const name = `${TEMP_PREFIX}${member.displayName}${TEMP_SUFFIX}`.slice(0, 100);
+  /** Prank: everyone already in the channel gets moved away (or disconnected) when the chosen user joins. */
+  private async scatter(channel: VoiceChannel, prankster: GuildMember): Promise<void> {
+    const victims = [...channel.members.values()].filter(
+      (candidate) => candidate.id !== prankster.id && !candidate.user.bot,
+    );
+    if (victims.length === 0) return;
+
+    const configured = config.voice.prankChannelId
+      ? channel.guild.channels.cache.get(config.voice.prankChannelId)
+      : undefined;
+    const destination =
+      configured instanceof VoiceChannel && configured.id !== channel.id ? configured : undefined;
+
+    await Promise.all(
+      victims.map(async (victim) => {
+        try {
+          if (destination) await victim.voice.setChannel(destination, "Prank: scattered");
+          else await victim.voice.disconnect("Prank: scattered");
+        } catch {
+          // member left or bot lacks Move Members
+        }
+      }),
+    );
+  }
+
+  private async createTemp(guild: Guild, hub: VoiceChannel, member: GuildMember): Promise<void> {    const name = `${TEMP_PREFIX}${member.displayName}${TEMP_SUFFIX}`.slice(0, 100);
     const channel = await guild.channels.create({
       name,
       type: ChannelType.GuildVoice,

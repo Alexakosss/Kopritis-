@@ -42,5 +42,7 @@ export const config = {
   },
   voice: {
     hubName: process.env.VOICE_HUB_NAME || "➕ Join to create",
+    prankUserId: process.env.PRANK_USER_ID ?? "1094291198342070523",
+    prankChannelId: process.env.PRANK_CHANNEL_ID || undefined,
   },
 };
