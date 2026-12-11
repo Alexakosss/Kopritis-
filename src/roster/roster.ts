@@ -6,6 +6,7 @@ import {
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
+  StringSelectMenuBuilder,
   TextChannel,
   TextInputStyle,
   type ButtonInteraction,
@@ -130,6 +131,10 @@ export class RosterManager {
       await this.promptAdd(interaction);
       return;
     }
+    if (interaction.customId === "roster:remove") {
+      await this.promptRemove(interaction);
+      return;
+    }
 
     const [, action, requestId] = interaction.customId.split(":");
     if (action === "approve") {
@@ -142,6 +147,11 @@ export class RosterManager {
   async handleModalSubmit(interaction: ModalSubmitInteraction): Promise<void> {
     if (interaction.customId === "roster:submit") {
       await this.submit(interaction);
+      return;
+    }
+
+    if (interaction.customId === "roster:remove-modal") {
+      await this.removeSelected(interaction);
       return;
     }
 
@@ -183,6 +193,12 @@ export class RosterManager {
         .setEmoji("📝")
         .setStyle(ButtonStyle.Success)
         .setDisabled(entries.length >= max),
+      new ButtonBuilder()
+        .setCustomId("roster:remove")
+        .setLabel("Remove player")
+        .setEmoji("🗑️")
+        .setStyle(ButtonStyle.Danger)
+        .setDisabled(entries.length === 0),
     );
 
     return { embeds: [embed], components: [row] };
@@ -257,6 +273,76 @@ export class RosterManager {
       );
 
     await interaction.showModal(modal);
+  }
+
+  private async promptRemove(interaction: ButtonInteraction): Promise<void> {
+    if (!isStaff(interaction.member as GuildMember | null)) {
+      await this.reply(interaction, "Only staff can remove players.");
+      return;
+    }
+    if (!this.state) {
+      await this.adoptPanel(interaction);
+    }
+    if (!this.state) {
+      await this.reply(interaction, "The roster isn't set up yet — ask staff to run `/roster`.");
+      return;
+    }
+
+    const entries = this.state.entries;
+    if (entries.length === 0) {
+      await this.reply(interaction, "There are no players on the roster.");
+      return;
+    }
+
+    const modal = new ModalBuilder()
+      .setCustomId("roster:remove-modal")
+      .setTitle("Remove player")
+      .addComponents(
+        new LabelBuilder()
+          .setLabel("Player")
+          .setDescription("Pick the username to remove from the roster")
+          .setStringSelectMenuComponent((select) =>
+            select
+              .setCustomId("player")
+              .setPlaceholder("Select a username")
+              .setMinValues(1)
+              .setMaxValues(1)
+              .setRequired(true)
+              .addOptions(
+                entries.slice(0, 25).map((entry) => ({
+                  label: entry.name,
+                  value: entry.name,
+                })),
+              ),
+          ),
+      );
+
+    await interaction.showModal(modal);
+  }
+
+  private async removeSelected(interaction: ModalSubmitInteraction): Promise<void> {
+    if (!isStaff(interaction.member as GuildMember | null)) {
+      await this.reply(interaction, "Only staff can remove players.");
+      return;
+    }
+
+    const [selected] = interaction.fields.getStringSelectValues("player");
+    if (!selected || !this.state) {
+      await this.reply(interaction, "That player wasn't found on the roster.");
+      return;
+    }
+
+    const key = selected.toLowerCase();
+    const index = this.state.entries.findIndex((entry) => entry.name.toLowerCase() === key);
+    if (index === -1) {
+      await this.reply(interaction, `**${selected}** isn't on the roster anymore.`);
+      return;
+    }
+
+    const [removed] = this.state.entries.splice(index, 1);
+    await this.saveState();
+    await this.refreshPanel();
+    await this.reply(interaction, `**${removed.name}** was removed from the roster.`);
   }
 
   /**
