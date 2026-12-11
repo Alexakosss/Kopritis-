@@ -8,7 +8,7 @@ Discord bot for the Minecraft server at `37.72.171.122:50010`.
 - **`/panel`** — posts a self-updating, animated player panel (GIF) in the current channel. It shows who is online, how long each player has been online, and refreshes every 15 seconds. **Staff only.**
 - **`/say`** — guided flow: pick a channel (or pass `channel:`), choose *normal message* or *Discohook style*, then fill a modal with text and up to 10 drag-and-drop files. Embed mode: first image becomes the embed image, second the thumbnail. **Staff only.**
 - **`/getip`** — anyone can use it to get the server address in a copy-friendly embed, with a random playful reply.
-- **`/countdown`** — posts a live grand-opening countdown in a channel (optionally `channel:` / `time:`, default 21:00 Greece): a pink gaming-style embed with the banner photo that ticks every 10 seconds and flips to "WE ARE LIVE" when it hits zero. **Staff only.**
+- **`/countdown`** — posts a live grand-opening countdown in a channel (optionally `channel:` / `time:`, default 21:00 Greece): a pink gaming-style embed with the banner photo that ticks every second and flips to "WE ARE LIVE" when it hits zero. **Staff only.**
 - **`/roster`** — posts the username roster panel in the current channel (with an animated green check emoji). Any member clicks **Πρόσθεσε το username σου**, fills the modal, and the request lands in the private admin channel where staff can **approve** it (the name appears on the panel) or **reject** it with an optional reason that is DM'd to the member. **Staff only to post.**
 - **Minecraft chat bridge** — in-game chat is mirrored into a Discord channel, and staff can use **`/mcsay`** to broadcast a message in-game. Requires the bundled `bridge-plugin` jar (see below).
 

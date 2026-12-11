@@ -13,7 +13,7 @@ import { config } from "../config.js";
 const STATE_FILE = path.resolve("data", "countdown.json");
 const IMAGE_FILE = path.resolve("assets", "grand-opening.webp");
 const IMAGE_NAME = "grand-opening.webp";
-const TICK_MS = 10_000;
+const TICK_MS = 1000;
 const DIVIDER = "▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬";
 
 interface CountdownState {
@@ -164,6 +164,8 @@ export class GrandOpeningCountdown {
     } catch (error) {
       if (isUnknownTarget(error)) {
         await this.forget();
+      } else if (error instanceof DiscordAPIError && error.status === 429) {
+        // discord.js already waited out the rate limit; the next tick catches up.
       } else {
         console.error("Countdown update failed:", error);
       }
