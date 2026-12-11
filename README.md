@@ -90,7 +90,7 @@ All optional, see `.env.example`:
 | `BRIDGE_SECRET`            | unset               | Shared secret between the bot and the `KopritesBridge` plugin              |
 | `VOICE_HUB_NAME`           | `➕ Join to create` | Name of the join-to-create voice channel; members joining it get a temp room |
 | `PRANK_USER_ID`            | the joker's ID      | When this user joins a voice channel, everyone else is moved out of it      |
-| `PRANK_CHANNEL_ID`         | unset               | Voice channel to dump them into (unset = simply disconnect them)             |
+| `PRANK_CHANNEL_ID`         | unset               | Voice channel to dump them into (unset = the next voice channel)             |
 
 ## Minecraft chat bridge
 
