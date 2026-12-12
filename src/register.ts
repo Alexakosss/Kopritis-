@@ -11,7 +11,7 @@ import { data as statusCommand } from "./commands/status.js";
 import { data as voicehubCommand } from "./commands/voicehub.js";
 import { config } from "./config.js";
 
-const commandDefinitions = [
+const baseCommands = [
   statusCommand,
   panelCommand,
   sayCommand,
@@ -21,23 +21,34 @@ const commandDefinitions = [
   countdownCommand,
   voicehubCommand,
   statsCommand,
-  coordsCommand,
 ];
 
-export async function registerCommands(token: string, applicationId: string): Promise<void> {
-  const body = commandDefinitions.map((command) => command.toJSON());
-  const rest = new REST().setToken(token);
+// /coords must never show up on the main guild: it is only registered on SECOND_GUILD_ID.
+const secondGuildCommands = [...baseCommands, coordsCommand];
 
-  const guildIds = [config.guildId, config.secondGuildId].filter(
-    (id): id is string => Boolean(id),
-  );
-  for (const guildId of guildIds) {
-    await rest.put(Routes.applicationGuildCommands(applicationId, guildId), { body });
-    console.log(`Registered ${body.length} guild command(s) for guild ${guildId}.`);
+export async function registerCommands(token: string, applicationId: string): Promise<void> {
+  const rest = new REST().setToken(token);
+  const baseBody = baseCommands.map((command) => command.toJSON());
+
+  if (config.guildId) {
+    await rest.put(Routes.applicationGuildCommands(applicationId, config.guildId), {
+      body: baseBody,
+    });
+    console.log(`Registered ${baseBody.length} guild command(s) for guild ${config.guildId}.`);
   }
 
-  if (guildIds.length === 0) {
-    await rest.put(Routes.applicationCommands(applicationId), { body });
-    console.log(`Registered ${body.length} global command(s) (may take up to an hour to show up).`);
+  if (config.secondGuildId) {
+    const secondBody = secondGuildCommands.map((command) => command.toJSON());
+    await rest.put(Routes.applicationGuildCommands(applicationId, config.secondGuildId), {
+      body: secondBody,
+    });
+    console.log(
+      `Registered ${secondBody.length} guild command(s) for guild ${config.secondGuildId} (including /coords).`,
+    );
+  }
+
+  if (!config.guildId && !config.secondGuildId) {
+    await rest.put(Routes.applicationCommands(applicationId), { body: baseBody });
+    console.log(`Registered ${baseBody.length} global command(s) (may take up to an hour to show up).`);
   }
 }

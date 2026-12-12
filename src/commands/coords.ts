@@ -6,6 +6,7 @@ import {
   type GuildMember,
 } from "discord.js";
 import type { CoordsRequester } from "../bridge/coords.js";
+import { config } from "../config.js";
 import { isStaff } from "../permissions.js";
 
 const ENVIRONMENTS: Record<string, string> = {
@@ -27,6 +28,11 @@ export async function execute(
   coords: CoordsRequester,
 ): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+  if (!config.secondGuildId || interaction.guildId !== config.secondGuildId) {
+    await interaction.editReply("This command is not available on this server.");
+    return;
+  }
 
   if (!isStaff(interaction.member as GuildMember | null)) {
     await interaction.editReply("Only staff can use `/coords`.");
