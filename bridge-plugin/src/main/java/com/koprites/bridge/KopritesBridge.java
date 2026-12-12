@@ -9,7 +9,9 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -71,6 +73,7 @@ public final class KopritesBridge extends JavaPlugin implements Listener {
         http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::poll, 40L, pollSeconds * 20L);
+        Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::pollCommands, 60L, 40L);
         Bukkit.getScheduler().runTaskTimerAsynchronously(this, this::reportStats, 100L, 20L * 120L);
         getLogger().info("KopritesBridge enabled -> " + botUrl + " (poll every " + pollSeconds + "s)");
     }
@@ -156,6 +159,60 @@ public final class KopritesBridge extends JavaPlugin implements Listener {
                     .append(Component.text(text, NamedTextColor.WHITE));
             Bukkit.getServer().broadcast(component);
         }
+    }
+
+    private void pollCommands() {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(botUrl + "/mc/commands"))
+                .timeout(Duration.ofSeconds(15))
+                .header("x-bridge-secret", secret)
+                .GET()
+                .build();
+
+        http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                .thenAccept(response -> {
+                    if (response.statusCode() != 200 || response.body().isBlank()) {
+                        return;
+                    }
+                    for (String line : response.body().split("\n")) {
+                        String command = line.trim();
+                        if (!command.isEmpty()) {
+                            Bukkit.getScheduler().runTask(this, () -> handleCommand(command));
+                        }
+                    }
+                })
+                .exceptionally(error -> {
+                    warnThrottled("Command poll failed: " + rootMessage(error));
+                    return null;
+                });
+    }
+
+    private void handleCommand(String command) {
+        if (command.startsWith("coords ")) {
+            reportCoords(command.substring("coords ".length()).trim());
+        }
+    }
+
+    private void reportCoords(String requestId) {
+        if (requestId.isEmpty()) {
+            return;
+        }
+
+        JsonArray players = new JsonArray();
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            Location location = player.getLocation();
+            JsonObject entry = new JsonObject();
+            entry.addProperty("name", player.getName());
+            entry.addProperty("environment", location.getWorld().getEnvironment().name());
+            entry.addProperty("x", location.getX());
+            entry.addProperty("y", location.getY());
+            entry.addProperty("z", location.getZ());
+            players.add(entry);
+        }
+
+        JsonObject payload = new JsonObject();
+        payload.addProperty("requestId", requestId);
+        payload.add("players", players);
+        postJson("/mc/coords", payload.toString());
     }
 
     private void reportStats() {
