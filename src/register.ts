@@ -1,5 +1,6 @@
 import { REST, Routes } from "discord.js";
 import { data as countdownCommand } from "./commands/countdown.js";
+import { data as coordsCommand } from "./commands/coords.js";
 import { data as getipCommand } from "./commands/getip.js";
 import { data as mcsayCommand } from "./commands/mcsay.js";
 import { data as panelCommand } from "./commands/panel.js";
@@ -20,16 +21,22 @@ const commandDefinitions = [
   countdownCommand,
   voicehubCommand,
   statsCommand,
+  coordsCommand,
 ];
 
 export async function registerCommands(token: string, applicationId: string): Promise<void> {
   const body = commandDefinitions.map((command) => command.toJSON());
   const rest = new REST().setToken(token);
 
-  if (config.guildId) {
-    await rest.put(Routes.applicationGuildCommands(applicationId, config.guildId), { body });
-    console.log(`Registered ${body.length} guild command(s) for guild ${config.guildId}.`);
-  } else {
+  const guildIds = [config.guildId, config.secondGuildId].filter(
+    (id): id is string => Boolean(id),
+  );
+  for (const guildId of guildIds) {
+    await rest.put(Routes.applicationGuildCommands(applicationId, guildId), { body });
+    console.log(`Registered ${body.length} guild command(s) for guild ${guildId}.`);
+  }
+
+  if (guildIds.length === 0) {
     await rest.put(Routes.applicationCommands(applicationId), { body });
     console.log(`Registered ${body.length} global command(s) (may take up to an hour to show up).`);
   }

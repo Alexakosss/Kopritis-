@@ -7,8 +7,10 @@ import {
 } from "discord.js";
 import http from "node:http";
 import { ChatBridge } from "./bridge/chat.js";
+import { CoordsRequester } from "./bridge/coords.js";
 import { config, requireDiscordCredentials } from "./config.js";
 import * as countdownCommand from "./commands/countdown.js";
+import * as coordsCommand from "./commands/coords.js";
 import * as getipCommand from "./commands/getip.js";
 import * as mcsayCommand from "./commands/mcsay.js";
 import * as panelCommand from "./commands/panel.js";
@@ -36,6 +38,7 @@ const countdown = new GrandOpeningCountdown(client);
 const stats = new StatsManager(client);
 const tempVoice = new TempVoiceManager(client);
 const bridge = new ChatBridge(client);
+const coords = new CoordsRequester();
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`Logged in as ${readyClient.user.tag}`);
@@ -88,6 +91,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       await voicehubCommand.execute(interaction);
     } else if (interaction.commandName === statsCommand.data.name) {
       await statsCommand.execute(interaction, stats);
+    } else if (interaction.commandName === coordsCommand.data.name) {
+      await coordsCommand.execute(interaction, coords);
     }
   } catch (error) {
     const label = interaction.isChatInputCommand()
@@ -176,6 +181,25 @@ if (port) {
             return;
           }
           res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end(bridge.drainOutbox());
+          return;
+        }
+
+        if (req.method === "GET" && req.url === "/mc/commands") {
+          if (!bridge.authorized(req.headers["x-bridge-secret"])) {
+            res.writeHead(401, { "Content-Type": "text/plain" }).end("unauthorized");
+            return;
+          }
+          res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" }).end(coords.pendingLines());
+          return;
+        }
+
+        if (req.method === "POST" && req.url === "/mc/coords") {
+          if (!bridge.authorized(req.headers["x-bridge-secret"])) {
+            res.writeHead(401, { "Content-Type": "text/plain" }).end("unauthorized");
+            return;
+          }
+          coords.accept(JSON.parse(await readBody(req)));
+          res.writeHead(200, { "Content-Type": "text/plain" }).end("ok");
           return;
         }
 
